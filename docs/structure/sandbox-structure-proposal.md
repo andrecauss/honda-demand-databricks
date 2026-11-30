@@ -178,7 +178,7 @@ Aplicação detalhada do fluxo: [Cadastrão — ponta a ponta](cadastrao-flow.md
 - Atualmente são recebidos dois arquivos Excel por mês; a quantidade de arquivos aumentará. Não fixar a regra em cinco arquivos.
 - Objetivo: receber arquivos a cada dia útil, unificar o conjunto e produzir várias tabelas a partir da entrada Raw.
 - Algumas áreas precisam da primeira posição do mês; outras precisam da posição atual.
-- Confirmado por André: cada envio diário traz novamente a base completa, e não apenas registros novos/alterados. Ainda confirmar a composição e os escopos dos arquivos do lote e a regra da primeira posição mensal.
+- Confirmado por André: cada envio diário traz novamente a base completa, e não apenas registros novos/alterados. As planilhas têm layout comum. A configuração dos centros esperados, a conferência de nomes e a regra da primeira posição mensal estão detalhadas no [fluxo do Cadastrão](cadastrao-flow.md).
 - André sugeriu identificar o estado atual com `is_current` e sinalizar a primeira posição do mês.
 
 Este é o caso prioritário trazido pelo usuário para testar a proposta. O exemplo KNA1 anterior permanece somente como ilustração, não substitui o processo explicado por André.
@@ -206,7 +206,7 @@ O mapeamento anterior que sugeria transferir o arquivo para `dm_materials` não 
 3. Preservar o conteúdo recebido na Raw com identificação de lote e origem, antes das transformações do Databricks. Raw é o dado tal como recebido nesta fronteira, mesmo que a origem externa já o tenha processado.
 4. Unificar os arquivos compatíveis do mesmo lote, tratar e validar chaves, conflitos, escopos e totais. Regras de combinação dependem dos layouts: confirmar se os arquivos são partições de linhas ou fontes a relacionar.
 5. Publicar uma fotografia validada com referência diária e identificação de lote. Conservar as fotografias anteriores; publicação atual aponta para o último lote válido e completo da referência apropriada.
-6. Fixar um lote de referência para a primeira posição mensal, segundo regra de negócio a confirmar. As atualizações seguintes não mudam essa escolha automaticamente.
+6. Fixar um lote de referência para a primeira posição mensal, conforme a [regra de seleção mensal do Cadastrão](cadastrao-flow.md#6-seleção-atual-e-mensal). As atualizações seguintes não mudam essa escolha automaticamente.
 7. Derivar os produtos do Cadastrão da versão identificada, mantendo consumo atual e mensal separados e rastreáveis.
 
 A primeira posição mensal deve referenciar um lote coerente, não selecionar a primeira ocorrência de cada material em datas diferentes. Se o contrato admitir publicações independentes por centro/empresa, definir explicitamente a referência por escopo e os critérios de completude para a visão consolidada.
@@ -221,7 +221,7 @@ Registrar separadamente:
 
 Receber um arquivo antigo hoje não o torna automaticamente a posição mais atual. Reenvio idêntico não cria duplicação; correção gera revisão rastreável. Alterar uma primeira posição mensal já publicada exige decisão explícita e histórico da revisão.
 
-Até confirmação, “primeira do mês” significa apenas requisito de uma referência mensal estável; ainda não está decidido se é primeiro dia calendário, primeiro dia útil ou primeiro lote completo válido recebido. A política de falta de carga esperada e dados atrasados também fica pendente.
+O primeiro lote enviado e processado com sucesso no mesmo mês estabelece a referência mensal. A política de falta de carga esperada e o tratamento de dados atrasados nos demais fluxos ficam pendentes.
 
 ### Fotografias versus somente mudanças
 A recomendação inicial para testar o requisito é Raw preservada por lote e fotografias diárias publicadas, pois torna diretas as consultas de posição atual e primeira posição mensal. Avaliar volume e retenção antes de definir o armazenamento final.
@@ -282,14 +282,11 @@ Manter a seleção em um controle de lotes/referências e derivar as flags nas v
 
 `is_current`: apenas um lote válido/completo selecionado como posição atual por escopo de publicação. Usar a data de negócio e a revisão aprovada, não simplesmente o arquivo que chegou por último.
 
-`is_month_start`: apenas um lote de referência por mês e escopo; referências dos meses anteriores continuam preservadas. A primeira posição de dezembro não apaga a referência de novembro. A regra de escolha ainda precisa ser confirmada; pode ser automática segundo calendário/validação ou seleção explícita autorizada.
+`is_month_start`: apenas um lote de referência por mês e escopo; referências dos meses anteriores continuam preservadas. A primeira posição de dezembro não apaga a referência de novembro.
 
 As flags se aplicam à fotografia coerente, não à primeira aparição de cada material. Todas as linhas daquele lote herdam a seleção. Isso evita montar uma posição com datas diferentes por item. Uma falha de carga mantém o último lote publicado como atual.
 
 Fotografia completa facilita a reconstrução do estado, mas exige armazenamento e processamento dos lotes. Não calcular custo ou retenção sem volume real. Manter arquivos originais e Raw/Trusted conforme política a definir; otimizar posteriormente sem perder as referências prometidas.
-
-### Pergunta seguinte
-A primeira posição mensal deve ser escolhida automaticamente como o primeiro lote completo e válido do mês ou marcada explicitamente pelo responsável?
 
 ## 5. Ciclo de vida de um arquivo
 1. Receber: identificar dataset, remetente, nome original, referência, instante e `batch_id`; só liberar para processamento após entrega completa.
