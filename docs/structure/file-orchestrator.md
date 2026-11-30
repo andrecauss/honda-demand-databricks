@@ -96,6 +96,10 @@ O usuário autorizado mantém o cadastro em uma tela do Databricks App. O app gr
 - **KNA1:** arquivo extraído da tabela SAP KNA1.
 - **Demanda:** arquivos TXT extraídos do SAP com padrão de nome.
 
+### Pacote mensal de fechamento
+
+O usuário envia pelo app um único arquivo ZIP por entrega do fechamento mensal. O pacote precisa incluir os arquivos TXT de demanda, o KNVV e o KNA1. Os três conjuntos são obrigatórios. O File Orchestrator confere a presença dos conjuntos antes de liberar as cargas e encaminha os arquivos de cada conjunto para a rota correspondente. As três rotas preservam o identificador comum da entrega para rastreabilidade.
+
 ## 6. Contrato do notebook executor
 ### Cabeçalho
 Documentar propósito, entradas, saídas, granularidade, modo de execução, responsáveis e pré-requisitos. Reutilizar os padrões de auditoria do projeto.
