@@ -31,7 +31,7 @@ Somente documentação: nenhum código, objeto, arquivo de dados, job ou privil�
 O catálogo dos objetos da tabela é `parts_hdbk_sandbox`. Caminho de arquivo: `/Volumes/<catalog>/<schema>/<volume>/<pastas>`. As views atual/mensal consultam o mesmo histórico; não exigem duplicar cada posição em outra tabela completa.
 
 ## 2. Recebimento: um conjunto identificado
-Cada entrega tem `batch_id`, data de posição e escopos esperados. O contrato lista os arquivos/escopos necessários; não fixa em dois nem em cinco arquivos.
+Cada entrega tem `batch_id`, data de posição e escopos esperados. As planilhas têm o mesmo layout. O contrato configura os centros esperados e o padrão de nome de arquivo. Após a confirmação do app, o dispatcher confere se há exatamente um arquivo válido por centro esperado. Se faltar um centro ou houver duplicidade, o lote fica pendente. A inclusão de um centro é feita na configuração.
 
 O usuário envia os arquivos no volume de entrada. O canal registra, por arquivo:
 - nome original e caminho completo;
@@ -89,7 +89,7 @@ Após sucesso, arquivar os originais em `archive/<batch_id>/` e registrar o lote
 Manter em controle de publicação/referências a seleção dos lotes; expor as flags nas views quando úteis. A Raw e seus metadados originais permanecem preservados.
 
 - `is_current`: um lote completo válido escolhido como posição atual por escopo de publicação.
-- `is_month_start`: um lote escolhido por mês e escopo como referência mensal estável.
+- `is_month_start`: o primeiro lote enviado e processado com sucesso dentro do mesmo mês, por escopo de publicação. A referência mensal permanece fixa após a seleção.
 
 A flag mensal não marca a primeira aparição de cada material. Todas as linhas da fotografia selecionada usam a mesma referência coerente. As referências dos meses anteriores permanecem identificadas.
 
@@ -100,7 +100,7 @@ Exemplo ilustrativo, não corresponde a cargas reais:
 | 2026-11-03, selecionada para novembro | A | current=true; month_start=true | current=false; month_start=true |
 | 2026-11-04 | B | Ainda não publicada | current=true; month_start=false |
 
-A referência mensal do exemplo pressupõe que A tenha sido selecionado segundo uma regra aprovada. Ainda falta definir se a escolha será automática ou explícita e o significado de “primeira do mês” diante de calendário, atraso ou falta de carga.
+No exemplo, A foi o primeiro lote enviado e processado com sucesso em novembro. Um lote enviado em novembro e processado em dezembro não é elegível como primeira posição de dezembro.
 
 Correção de uma referência mensal já publicada precisa ser identificada e rastreável; não alterar silenciosamente o lote mensal. Fotografias completas permitem observar ausências, mas só interpretar exclusão depois de validar a completude do escopo.
 
@@ -116,8 +116,8 @@ Quando houver exportação, preparar arquivos e ZIP na área técnica, por refer
 
 ## 8. Pendências para implementar
 1. Identificar o produtor imediato e confirmar o canal de upload e seus eventos de auditoria.
-2. Definir composição, layouts e grãos dos arquivos do lote.
-3. Definir a escolha da primeira posição mensal, revisão e cargas atrasadas.
+2. Confirmar os códigos dos centros esperados, o padrão exato de nome e o grão dos arquivos do lote.
+3. Detalhar revisões, tratamento de cargas atrasadas e ausência de lote elegível no mês.
 4. Medir volume, prazo de retenção e janela diária de publicação.
 5. Mapear quais produtos usam atual, mensal ou ambas as referências.
 6. Planejar nomes definitivos, compatibilidade dos consumidores e migração dos notebooks.
