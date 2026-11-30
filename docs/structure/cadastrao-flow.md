@@ -134,4 +134,10 @@ Hoje o 1.1 transforma/recria `material_cadastrao` e referencia o início do mês
 
 A auditoria atual usa `_ingested_*`, `_last_updated_at`, `_load_*` e `_source_file_path`; manter a convenção, complementando o evento de upload e a origem por arquivo.
 
+### Dependências entre os notebooks atuais
+
+1. O notebook 1.1 publica `material_cadastrao`.
+2. Os notebooks 1.2 (estoque), 1.3 (campos técnicos) e 1.4 (cadeia de materiais) leem `material_cadastrao` e gravam saídas próprias. Cada um depende da conclusão do 1.1.
+3. O notebook 1.5 verifica as quatro etapas anteriores antes de mover os arquivos de `current/` para `history/` no fluxo atual.
+
 A proposta detalhada está registrada, mas ainda não foi implementada ou testada no Databricks.
