@@ -116,7 +116,7 @@ Quando houver exportação, preparar arquivos e ZIP na área técnica, por refer
 
 ## 8. Pendências para implementar
 1. Identificar o produtor imediato e confirmar o canal de upload e seus eventos de auditoria.
-2. Definir onde o usuário cadastrará os centros esperados e o padrão de nome dos arquivos. Os valores serão preenchidos pelo usuário nessa configuração. Confirmar o grão dos arquivos do lote.
+2. Cadastrar os centros esperados e os padrões de nome pelo app, conforme o [cadastro de centros por rota](file-orchestrator.md#cadastro-dos-centros-esperados-do-cadastrão). Confirmar o grão dos arquivos do lote.
 3. Detalhar revisões, tratamento de cargas atrasadas e ausência de lote elegível no mês.
 4. Medir volume, prazo de retenção e janela diária de publicação.
 5. Mapear quais produtos usam atual, mensal ou ambas as referências.
