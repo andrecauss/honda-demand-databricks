@@ -167,7 +167,7 @@ Definir responsável por rota, critérios de desbloqueio e modo de retomar pelo 
 ## 10. Aplicação ao Cadastrão
 1. O usuário seleciona as planilhas no [Databricks App de envio](../../apps/file_upload/README.md). O app cria uma pasta com ID único no volume de entrada e grava as planilhas e os metadados de upload. Após confirmar todas as gravações, publica `lote_pronto.txt` em UTF-8, com um nome de planilha por linha.
 2. O dispatcher periódico considera apenas pastas com `lote_pronto.txt`. Confere se todos os nomes declarados estão presentes e atendem à rota. Com o lote completo, registra e copia os arquivos para `pr_cadastrao.<source>_material_register/received/<batch_id>/`.
-3. O controle verifica se todos os arquivos/escopos esperados estão prontos.
+3. Para o Cadastrão, o dispatcher confere os nomes conforme o padrão configurado e verifica se há exatamente um arquivo válido por centro esperado. Se faltar um centro ou houver duplicidade, o lote fica pendente. A configuração pode ser atualizada quando novos centros entrarem no processo.
 4. O lote só então fica elegível à ingestão Raw do Cadastrão.
 5. O pipeline de negócio unifica, valida e publica posição atual/mensal, conforme [fluxo do Cadastrão](cadastrao-flow.md).
 6. Arquivamento ocorre após o estado de consumo confirmado.
