@@ -116,6 +116,14 @@ Cada execução do fechamento, inclusive a reexecução do mesmo lote, tem um `r
 - A demanda refinada deve gerar e validar todas as saídas obrigatórias da tentativa antes de publicar a nova versão. Em caso de falha parcial, a última versão completa permanece disponível, e a exportação da tentativa com erro fica bloqueada. A publicação deve expor como conjunto apenas saídas da mesma versão.
 - A ingestão de pedidos (1.1) já usa checkpoint, deduplicação e `MERGE` por chave de negócio. Isso não garante a publicação completa do fechamento. O notebook 3.1 hoje remove as tabelas refinadas antes de recriá-las e pode deixar saídas ausentes ou parciais se falhar. Adequar essa etapa antes de automatizar o fechamento.
 
+### Fluxo de trabalho no app
+
+- **Upload:** o usuário seleciona o processo, anexa o arquivo ou pacote esperado e confirma o envio.
+- **Execução e acompanhamento:** cada processo apresenta seu status e, quando houver uma etapa manual, sua própria ação de execução. No fechamento mensal, indicar quando o pacote aguarda o Cadastrão, quando está em execução e quando a tentativa falhou ou terminou.
+- **Download:** o usuário seleciona o processo e consulta as saídas disponíveis. No fechamento, mostrar o mês de referência, a data de geração e a ação **Baixar ZIP** para o último pacote válido do mês. Uma tentativa com erro mantém esse pacote disponível e apresenta o erro separadamente.
+
+O notebook 4.2 gera os arquivos Excel e o 7.1 compacta apenas os arquivos da mesma execução. O File Orchestrator disponibiliza o ZIP concluído no volume de saída para download pelo app. A disposição visual das funções fica para o desenho da interface.
+
 ## 6. Contrato do notebook executor
 ### Cabeçalho
 Documentar propósito, entradas, saídas, granularidade, modo de execução, responsáveis e pré-requisitos. Reutilizar os padrões de auditoria do projeto.
