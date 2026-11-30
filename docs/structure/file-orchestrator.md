@@ -110,6 +110,8 @@ Nos TXT de demanda, o nome começa pelo código do segmento, com zero à esquerd
 
 #### Reexecução e publicação do fechamento
 
+Cada execução do fechamento, inclusive a reexecução do mesmo lote, tem um `run_id` próprio, com status, erros e saídas temporárias segregados por tentativa. Uma nova execução começa com um estado de trabalho limpo e usa as entradas válidas do lote, sem reaproveitar resultados parciais de tentativas que falharam. O `batch_id` original é preservado para rastreabilidade.
+
 - Cada notebook deve aceitar reexecução do mesmo lote e escopo sem duplicar registros. A Raw preserva o `batch_id` original e registra a tentativa separadamente. Usar a chave de negócio da origem para gravar de forma idempotente.
 - A demanda refinada deve gerar e validar todas as saídas obrigatórias da tentativa antes de publicar a nova versão. Em caso de falha parcial, a última versão completa permanece disponível, e a exportação da tentativa com erro fica bloqueada. A publicação deve expor como conjunto apenas saídas da mesma versão.
 - A ingestão de pedidos (1.1) já usa checkpoint, deduplicação e `MERGE` por chave de negócio. Isso não garante a publicação completa do fechamento. O notebook 3.1 hoje remove as tabelas refinadas antes de recriá-las e pode deixar saídas ausentes ou parciais se falhar. Adequar essa etapa antes de automatizar o fechamento.
