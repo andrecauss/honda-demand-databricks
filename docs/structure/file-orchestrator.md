@@ -90,6 +90,12 @@ A tabela `_file_orchestrator.file_routes` identifica a rota do Cadastrão. Uma t
 
 O usuário autorizado mantém o cadastro em uma tela do Databricks App. O app grava a configuração, e o dispatcher tem acesso de leitura e consulta os centros ativos da rota ao validar o lote. Se o app gravar com identidade própria, registrar também quem fez a alteração pela tela.
 
+### Próximas entradas SAP a mapear
+
+- **KNVV:** arquivo extraído da tabela SAP KNVV.
+- **KNA1:** arquivo extraído da tabela SAP KNA1.
+- **Demanda:** arquivos TXT extraídos do SAP com padrão de nome.
+
 ## 6. Contrato do notebook executor
 ### Cabeçalho
 Documentar propósito, entradas, saídas, granularidade, modo de execução, responsáveis e pré-requisitos. Reutilizar os padrões de auditoria do projeto.
