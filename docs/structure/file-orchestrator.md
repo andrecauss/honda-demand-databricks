@@ -100,6 +100,8 @@ O usuário autorizado mantém o cadastro em uma tela do Databricks App. O app gr
 
 O usuário envia pelo app um único arquivo ZIP por entrega do fechamento mensal. O pacote precisa incluir os arquivos TXT de demanda, o KNVV e o KNA1. Os três conjuntos são obrigatórios. O File Orchestrator confere a presença dos conjuntos antes de liberar as cargas e encaminha os arquivos de cada conjunto para a rota correspondente. As três rotas preservam o identificador comum da entrega para rastreabilidade.
 
+**Pendente:** registrar o padrão de nomes dos arquivos TXT de demanda e definir como esse padrão identifica os arquivos esperados para considerar completo o conjunto de demanda do fechamento mensal.
+
 ## 6. Contrato do notebook executor
 ### Cabeçalho
 Documentar propósito, entradas, saídas, granularidade, modo de execução, responsáveis e pré-requisitos. Reutilizar os padrões de auditoria do projeto.
