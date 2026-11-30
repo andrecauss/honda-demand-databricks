@@ -84,6 +84,12 @@ Não descobrir todos os volumes do catálogo e mover arquivos arbitrariamente. V
 
 O nome completo do dataset e a rota devem identificar o destino. Evitar depender exclusivamente do primeiro texto antes de um sublinhado.
 
+### Cadastro dos centros esperados do Cadastrão
+
+A tabela `_file_orchestrator.file_routes` identifica a rota do Cadastrão. Uma tabela Delta de configuração no Unity Catalog, vinculada à rota, guarda uma linha por centro esperado, com o padrão de nome do arquivo e a indicação de ativo ou inativo.
+
+O usuário autorizado mantém o cadastro em uma tela do Databricks App. O app grava a configuração, e o dispatcher tem acesso de leitura e consulta os centros ativos da rota ao validar o lote. Se o app gravar com identidade própria, registrar também quem fez a alteração pela tela.
+
 ## 6. Contrato do notebook executor
 ### Cabeçalho
 Documentar propósito, entradas, saídas, granularidade, modo de execução, responsáveis e pré-requisitos. Reutilizar os padrões de auditoria do projeto.
