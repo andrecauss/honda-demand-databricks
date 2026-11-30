@@ -100,7 +100,9 @@ O usuário autorizado mantém o cadastro em uma tela do Databricks App. O app gr
 
 O usuário envia pelo app um único arquivo ZIP por entrega do fechamento mensal. O pacote precisa incluir os arquivos TXT de demanda, o KNVV e o KNA1. Os três conjuntos são obrigatórios. O File Orchestrator confere a presença dos conjuntos antes de liberar as cargas e encaminha os arquivos de cada conjunto para a rota correspondente. As três rotas preservam o identificador comum da entrega para rastreabilidade.
 
-A ingestão de demanda depende da conclusão bem-sucedida do processamento do lote completo de materiais do Cadastrão para o mês exigido. Até que essa condição seja atendida, a carga de demanda fica pendente, mesmo com o ZIP completo. O mês exigido do Cadastrão é o mês em que a demanda será ingerida. Por exemplo, a demanda de novembro ingerida em 1º de dezembro só é liberada depois que o lote completo do Cadastrão de dezembro for processado com sucesso.
+A ingestão de demanda depende da conclusão bem-sucedida do processamento do lote completo de materiais do Cadastrão para o mês exigido. Até que essa condição seja atendida, a carga de demanda fica pendente, mesmo com o ZIP completo.
+
+Para liberar a demanda, o fluxo completo do Cadastrão precisa terminar com sucesso. Se uma etapa falhar, como estoque ou histórico dos campos técnicos, a demanda continua pendente mesmo que a cadeia de materiais já esteja pronta. Consulte as [dependências dos notebooks atuais](cadastrao-flow.md#dependências-entre-os-notebooks-atuais). O mês exigido do Cadastrão é o mês em que a demanda será ingerida. Por exemplo, a demanda de novembro ingerida em 1º de dezembro só é liberada depois que o lote completo do Cadastrão de dezembro for processado com sucesso.
 
 Nos TXT de demanda, o nome começa pelo código do segmento, com zero à esquerda (`0200` ou `0500`), seguido de ano e mês de referência do fechamento, separados por sublinhados. Por exemplo, `0500_2026_11` indica a demanda do segmento `0500` referente a novembro de 2026, mesmo que a extração seja feita em 1º de dezembro.
 
