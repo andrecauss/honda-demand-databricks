@@ -3,10 +3,6 @@
 # [tool.databricks.environment]
 # environment_version = "5"
 # ///
-
-
-# COMMAND ----------
-
 # MAGIC %md
 # MAGIC # 1.4 — Cadeia de materiais
 # MAGIC
