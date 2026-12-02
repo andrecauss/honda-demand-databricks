@@ -22,8 +22,10 @@ def clean_material_suffix(col, empresa_col, grupo_compradores_col):
     Remove sufixo de letra (C/G) precedido de espaços conforme regra por empresa.
 
     Regras:
-      - Empresa 0200: remove " C" (espaço(s) + C) no final
-        (somente se o grupo de compradores for diferente de "040"; NULL conta como diferente)
+      - Empresa 0200: remove " C" ou " G" (espaço(s) + C/G) no final, somente se o
+        grupo de compradores for diferente de "040" (processo especial, que mantém o
+        código com sufixo); NULL conta como diferente. Mesma regra do Access
+        Cadastrao_Fechamento_2W (consulta 00-03), exceto o NULL, que lá mantém o sufixo
       - Empresa 0500: remove " C" ou " G" (espaço(s) + C/G) no final
 
     Args:
@@ -38,8 +40,8 @@ def clean_material_suffix(col, empresa_col, grupo_compradores_col):
         F.when(
             (empresa_col == "0200")
             & (F.coalesce(F.trim(grupo_compradores_col), F.lit("")) != "040")
-            & col.rlike(r".*\s+C$"),
-            F.rtrim(F.regexp_replace(col, r"\s+C$", ""))
+            & col.rlike(r".*\s+[CG]$"),
+            F.rtrim(F.regexp_replace(col, r"\s+[CG]$", ""))
         ).when(
             (empresa_col == "0500") & col.rlike(r".*\s+[CG]$"),
             F.rtrim(F.regexp_replace(col, r"\s+[CG]$", ""))
@@ -128,7 +130,7 @@ Atualizacao: Derivada da carga da material_cadastrao
 
 Regras de negocio aplicadas:
   - item_principal_cadeia NULL/vazio/sim -> assume o proprio material
-  - Empresa 0200: sufixo ' C' removido do item_principal_cadeia (exceto grupo de compradores 040)
+  - Empresa 0200: sufixo ' C' ou ' G' removido do item_principal_cadeia (exceto grupo de compradores 040)
   - Empresa 0500: sufixo ' C' ou ' G' removido do item_principal_cadeia
 
 Relacionamentos:
@@ -144,7 +146,7 @@ spark.sql(f"""
 COLUMN_COMMENTS = {
     "empresa": "Código da empresa SAP (ex: 0200=2W, 0500=4W). Parte da chave primária.",
     "material": "Código único do material/peça (partnumber SAP). Parte da chave primária.",
-    "item_principal_cadeia": "Material principal na cadeia de substituição. Quando NULL/vazio/sim na origem, assume o próprio material. Sufixos ' C'/' G' removidos conforme regra por empresa (0200: apenas ' C', exceto grupo de compradores 040; 0500: ' C' ou ' G').",
+    "item_principal_cadeia": "Material principal na cadeia de substituição. Quando NULL/vazio/sim na origem, assume o próprio material. Sufixos ' C'/' G' removidos conforme regra por empresa (0200: ' C' ou ' G', exceto grupo de compradores 040; 0500: ' C' ou ' G').",
 }
 
 for column_name, comment in COLUMN_COMMENTS.items():

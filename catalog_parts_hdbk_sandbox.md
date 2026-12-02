@@ -107,7 +107,7 @@ Sem objetos.
 | Objeto | Tipo | Colunas | Descrição |
 | --- | --- | --- | --- |
 | `material_cadastrao` | TABLE (Delta) | 145 | Cadastro de materiais SAP (raw, colunas STRING). PK: `empresa + material`. Full overwrite |
-| `material_cadeia` | TABLE (Delta) | 3 | Cadeia de substituição de materiais (refined). PK: `empresa + material`. Remove sufixos ' C' (0200) e ' C'/' G' (0500) do `item_principal_cadeia` |
+| `material_cadeia` | TABLE (Delta) | 3 | Cadeia de substituição de materiais (refined). PK: `empresa + material`. Remove sufixos ' C'/' G' do `item_principal_cadeia` (0200: exceto grupo de compradores 040) |
 | `material_de_para` | TABLE (Delta) | 10 | DE-PARA material original → item principal de cadeia acabado (BOM 1:1, sufixos C, G, N, NP). Chave: `empresa + material` |
 | `material_inventory_history` | TABLE (Delta) | 20 | Snapshot mensal de estoques e preços. Chave: `empresa + material + centro + reference_date` |
 | `material_spec_changes` | TABLE (Delta) | 21 | SCD2 do cadastro mestre (hash comparison). Chave de negócio: `empresa + material` |
