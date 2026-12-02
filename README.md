@@ -56,14 +56,14 @@ flowchart TD
 honda-demand-databricks/
 ├── 01_Demand/                     # Pipeline ativo de demanda
 │   └── notebook_architecture_standards.md
-├── 02_cad_fechamento/             # Cadastrão Fechamento 4W (migração do Access)
+├── 02_cad_fechamento/             # Cadastrão Fechamento 2W e 4W (migração dos Access)
 │   └── README.md
 ├── skills/
 │   └── arquiteto-de-dados/        # Instruções de arquitetura do projeto
 └── README.md
 ```
 
-O domínio `02_cad_fechamento` reproduz o Access `Cadastrao_Fechamento_4W` com saída idêntica;
+O domínio `02_cad_fechamento` reproduz os Access `Cadastrao_Fechamento_2W` e `_4W` com saída idêntica;
 a ordem de execução, o mapa de entradas e o registro de achados estão em
 [`02_cad_fechamento/README.md`](02_cad_fechamento/README.md).
 

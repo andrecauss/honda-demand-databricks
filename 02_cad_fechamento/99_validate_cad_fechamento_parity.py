@@ -5,10 +5,10 @@
 # ///
 # DBTITLE 1,Visão Geral
 # MAGIC %md
-# MAGIC # 99 — Paridade com o Access e diagnóstico dos achados
+# MAGIC # 99 — Paridade com os Access e diagnóstico dos achados
 # MAGIC
-# MAGIC - **Propósito:** Comparar as saídas do 2.1 com os `.xlsx` gerados pelo Access e medir o impacto de cada achado (ACH-xx) sem alterar a saída.
-# MAGIC - **Entradas:** `pr_cad_fechamento.refined_cad_fechamento_*`, `pr_cad_fechamento.raw_*` e os `.xlsx` do Access em `pasta_access`
+# MAGIC - **Propósito:** Comparar as saídas do 2.1 com os `.xlsx` gerados pelos Access 2W e 4W e medir o impacto de cada achado (ACH-xx) sem alterar a saída.
+# MAGIC - **Entradas:** `pr_cad_fechamento.refined_cad_fechamento_*`, `pr_cad_fechamento.raw_*` e os `.xlsx` dos Access em `pasta_access`
 # MAGIC - **Saída:** Relatórios na tela (uso interativo)
 # MAGIC - **Carga:** Sob demanda, durante a migração
 
@@ -39,17 +39,19 @@ from pyspark.sql import functions as F
 
 # DBTITLE 1,Parâmetros
 dbutils.widgets.text("mes_referencia", "", "1 Mês de referência (yyyy-MM)")
-dbutils.widgets.text("pasta_access", "/Volumes/parts_hdbk_sandbox/pr_cad_fechamento/bases_fechamento_4w/validacao_access",
-                     "2 Pasta com os .xlsx gerados pelo Access")
+dbutils.widgets.dropdown("empresa", "ambas", ["ambas", "0200", "0500"], "2 Empresa")
+dbutils.widgets.text("pasta_access", "/Volumes/parts_hdbk_sandbox/pr_cad_fechamento/bases_fechamento/validacao_access",
+                     "3 Pasta com os .xlsx gerados pelos Access")
 
 _mes = dbutils.widgets.get("mes_referencia").strip()
 if not _mes:
     raise ValueError("Informe o widget mes_referencia (yyyy-MM).")
 REFERENCE_DATE = dt.date.fromisoformat(f"{_mes}-01")
+EMPRESAS_EXEC = empresas_do_widget(dbutils.widgets.get("empresa"))
 PASTA_ACCESS = dbutils.widgets.get("pasta_access").rstrip("/")
 
-BASE_TABLE = f"{CATALOG}.{SCHEMA}.refined_cad_fechamento_base_4w"
-CUSTOS_TABLE = f"{CATALOG}.{SCHEMA}.refined_cad_fechamento_custos_reais_4w"
+BASE_TABLE = f"{CATALOG}.{SCHEMA}.refined_cad_fechamento_base"
+CUSTOS_TABLE = f"{CATALOG}.{SCHEMA}.refined_cad_fechamento_custos_reais"
 FILTRO_MES = F.col("reference_date") == F.lit(REFERENCE_DATE.isoformat()).cast("date")
 
 # COMMAND ----------
@@ -91,7 +93,7 @@ def validar_paridade(df, caminho_access: str, aba: str, chaves: list, max_exempl
     Compara uma saída do Databricks com o .xlsx gerado pelo Access, ignorando a ordem das linhas.
 
     Coluna numérica em qualquer um dos lados é comparada como número; as linhas
-    são comparadas como multiconjunto (a 15-02 tem linhas repetidas, ACH-01).
+    são comparadas como multiconjunto (no 4W a 15-02 tem linhas repetidas, ACH-01).
 
     Args:
         df: DataFrame com as colunas do Access.
@@ -147,27 +149,30 @@ def validar_paridade(df, caminho_access: str, aba: str, chaves: list, max_exempl
     return rel
 
 
-def diagnosticar_achados(entradas: dict, r: dict) -> list:
+def diagnosticar_achados(entradas: dict, r: dict, empresa: str) -> list:
     """
-    Mede o impacto de cada achado nos dados do mês, sem alterar a saída.
+    Mede o impacto de cada achado nos dados da empresa no mês, sem alterar a saída.
 
     Args:
         entradas: Saída de carregar_entradas_raw.
         r: Saída de executar_pipeline.
+        empresa: "0200" ou "0500".
 
     Returns:
-        list[dict]: achado, métrica, valor.
+        list[dict]: empresa, achado, métrica, valor.
     """
     out = []
     def add(achado, metrica, valor):
-        out.append(dict(achado=achado, metrica=metrica, valor=str(valor)))
+        out.append(dict(empresa=empresa, achado=achado, metrica=metrica, valor=str(valor)))
 
     s = r["q_15_02"]
     agg = s.agg(F.count(F.lit(1)).alias("linhas"), F.countDistinct(F.upper("material")).alias("materiais"),
                 F.sum("calc_stk_total").alias("stk")).first()
     stk_dedup = s.dropDuplicates(["material"]).agg(F.sum("calc_stk_total")).first()[0] or 0.0
-    add("ACH-01", "linhas na 15-02 / materiais distintos", f"{agg['linhas']:,} / {agg['materiais']:,}")
-    add("ACH-01", "STK Total somado com duplicação − sem duplicação", round((agg["stk"] or 0.0) - stk_dedup, 2))
+    add("ACH-01", "linhas geradas pelo JOIN / materiais distintos", f"{agg['linhas']:,} / {agg['materiais']:,}")
+    add("ACH-01", "linhas na saída exportada", f"{r['saida_15_02'].count():,}"
+        + (" (DISTINCT remove a repetição)" if EMPRESAS[empresa]["distinct_15_02"] else ""))
+    add("ACH-01", "STK Total somado com repetição − sem repetição", round((agg["stk"] or 0.0) - stk_dedup, 2))
 
     add("ACH-02", "materiais com descrição HGPEC/CATALOG/SUPL/MANUAL* que não ficaram como 'Manual'",
         s.where("""calc_grupo IN ('Ferramenta', 'Componente', 'CPN / Acabado', '0') AND (
@@ -175,11 +180,12 @@ def diagnosticar_achados(entradas: dict, r: dict) -> list:
                    OR upper(descricao_curta_portugues) LIKE '%SUPL%' OR upper(descricao_curta_portugues) LIKE 'MANUAL%')""")
          .select("material").distinct().count())
 
-    spark.sql(sql_q11(True)).unionByName(spark.sql(sql_q12(True))).distinct().createOrReplaceTempView("v_diag_q13")
-    novos = (spark.sql(sql_q14("v_diag_q13")).select(F.upper("item_principal_cadeia").alias("k"))
+    q13_alt = (spark.sql(com_sufixo(sql_q11(empresa, True), empresa))
+               .unionByName(spark.sql(com_sufixo(sql_q12(empresa, True), empresa))).distinct())
+    q13_alt.createOrReplaceTempView(f"v_diag_q13_{empresa}")
+    novos = (spark.sql(com_sufixo(sql_q14("v_diag_q13"), empresa)).select(F.upper("item_principal_cadeia").alias("k"))
              .subtract(r["cpn_acabado_tmp"].select(F.upper("item_principal_cadeia").alias("k"))))
-    add("ACH-03", "linhas de lista técnica perdidas por Status Compra nulo",
-        spark.table("v_diag_q13").count() - r["q_13"].count())
+    add("ACH-03", "linhas de lista técnica perdidas por Status Compra nulo", q13_alt.count() - r["q_13"].count())
     add("ACH-03", "linhas da 15-02 com Grupo '0' que iriam para 'CPN / Acabado'",
         s.where("calc_grupo = '0'").join(novos, F.upper("material") == F.col("k")).count())
 
@@ -197,92 +203,105 @@ def diagnosticar_achados(entradas: dict, r: dict) -> list:
          .agg(F.countDistinct(F.upper("item_principal_cadeia")).alias("n")).where("n > 1").count())
 
     mats = s.select(F.upper("material").alias("k")).distinct()
-    cad = entradas["CAD0500_SOMADO"].join(mats, F.upper("material") == F.col("k"), "left_semi")
+    cad = entradas["cad_somado"].join(mats, F.upper("material") == F.col("k"), "left_semi")
     for col in ["cut_in_material", "cut_off_material", "cut_in_material_hub", "cut_off_material_hub"]:
         vazios = cad.where(f"{col} IS NULL OR {col} = ''").count()
         invalidos = cad.where(f"{col} <> '' AND {col} <> '00.00.0000' AND {dateserial_ddmmyyyy(col)} IS NULL").count()
         add("ACH-09", f"{col}: vazio / inválido (#Error no Access, Null aqui)", f"{vazios} / {invalidos}")
 
-    add("ACH-10", "linhas MBEW com sufixo ' N' (somadas no código base)",
-        entradas["MBEW"].where("upper(right(material, 2)) = ' N'").count())
-    add("ACH-10", "materiais CAD0503 com sufixo ' N' (não tratados na cadeia)",
-        entradas["CAD0503"].where("upper(right(material, 2)) = ' N'").count())
+    add("ACH-10", "materiais do cadastro do centro com sufixo ' N' (não tratados na cadeia)",
+        entradas["cad_centro"].where("upper(right(material, 2)) = ' N'").count())
     add("ACH-11", "linhas da 06 com Custo Unit nulo", r["q_06"].where("custo_unit IS NULL").count())
     add("ACH-12", "linhas da 15-02 com Grupo = '0'", s.where("calc_grupo = '0'").count())
 
-    for nome, fonte in FONTES.items():
+    for chave, fonte in FONTES.items():
         if not fonte["numero"]:
             continue
-        bruto = spark.table(f"{CATALOG}.{SCHEMA}.{fonte['tabela']}").filter(FILTRO_MES)
+        bruto = spark.table(f"{CATALOG}.{SCHEMA}.{fonte['tabela']}").filter(FILTRO_MES & (F.col("empresa") == empresa))
         cond = " OR ".join(f"({c} IS NOT NULL AND {c} <> '' AND try_cast({c} AS DOUBLE) IS NULL)" for c in fonte["numero"])
         add("ACH-15", f"{fonte['tabela']}: linhas com texto não numérico em coluna numérica (viram Null)",
             bruto.where(cond).count())
 
-    for nome, chave in [("Demanda Geral", "item_principal_cadeia"), ("Demanda Linha", "item_principal_cadeia"),
-                        ("Materiais com Grupos Especiais", "material"), ("CAD0500_SOMADO", "material"),
-                        ("CAD0503", "material")]:
-        add("ACH-16", f"chaves repetidas em {nome}.{chave}",
-            entradas[nome].groupBy(F.upper(chave)).count().where("count > 1").count())
+    for chave, coluna in [("demanda_geral", "item_principal_cadeia"), ("demanda_linha", "item_principal_cadeia"),
+                          ("materiais_grupos_especiais", "material"), ("cad_somado", "material"),
+                          ("cad_centro", "material")]:
+        add("ACH-16", f"chaves repetidas em {chave}.{coluna}",
+            entradas[chave].groupBy(F.upper(coluna)).count().where("count > 1").count())
 
     s12 = " + ".join(f"coalesce(n_{i:02d}, 0)" for i in range(1, 13))
     s24 = " + ".join(f"coalesce(n_{i:02d}, 0)" for i in range(13, 25))
     add("ACH-17", "itens com demanda média pela regra 24M (12M = 0 e 13–24M > 0)",
-        entradas["Demanda Geral"].where(f"({s12}) = 0 AND ({s24}) > 0").count())
+        entradas["demanda_geral"].where(f"({s12}) = 0 AND ({s24}) > 0").count())
+
+    if empresa == "0200":
+        add("ACH-21", "linhas MBEW com sufixo ' G'/' C' que a 05 não retira (resolvidas pela cadeia)",
+            entradas["mbew"].where("upper(right(material, 2)) IN (' G', ' C')").count())
+        add("ACH-22", "materiais com sufixo ' C'/' G' e grupo de compradores nulo (sufixo mantido)",
+            entradas["cad_centro"].where("upper(right(material, 2)) IN (' C', ' G') AND grupo_de_compradores IS NULL").count())
     return out
 
 # COMMAND ----------
 
-# DBTITLE 1,Paridade com os arquivos do Access
+# DBTITLE 1,Paridade com os arquivos dos Access
 # ==============================================================================
-# PARIDADE COM OS ARQUIVOS DO ACCESS
+# PARIDADE COM OS ARQUIVOS DOS ACCESS
 # ==============================================================================
-# Coloque em pasta_access os dois .xlsx gerados pela macro 01 para o mesmo mês,
-# com os nomes originais. A data do nome deve ser igual à data_execucao do 2.1.
+# Coloque em pasta_access os .xlsx gerados pelas macros para o mesmo mês, com os
+# nomes originais (Base/Custos Reais 2W|4W yyyymmdd). A data do nome deve ser
+# igual à data_execucao gravada pelo 2.1 para a empresa.
 # ==============================================================================
 
-df_base = spark.table(BASE_TABLE).filter(FILTRO_MES)
-controle = df_base.select("file", "data_execucao").distinct().collect()
-if len(controle) != 1:
-    raise ValueError(f"{BASE_TABLE}: esperado 1 execução para {REFERENCE_DATE}, encontrado {[r.asDict() for r in controle]}")
-DATA_EXECUCAO = controle[0]["data_execucao"]
-
-for tabela, aba, layout, chaves in [
-    (BASE_TABLE, "15-02", SAIDA_15_02, ["Material"]),
-    (CUSTOS_TABLE, "06", SAIDA_06, ["Material", "ÁrAv", "Tp#aval#"]),
-]:
-    df_mes = spark.table(tabela).filter(FILTRO_MES)
-    arquivo = df_mes.select("file").first()["file"]
-    df_layout = df_mes.select(*[F.col(f"`{n}`") for n, _ in layout])
-    rel = validar_paridade(df_layout, f"{PASTA_ACCESS}/{arquivo}.xlsx", aba, chaves)
-    print(("IDÊNTICO  " if rel["identico"] else "DIFERENTE ") + f"{arquivo}.xlsx")
-    print(json.dumps({k: v for k, v in rel.items() if k != "exemplos"}, ensure_ascii=False, indent=2, default=str))
-    if rel["exemplos"]:
-        display(spark.createDataFrame([{k: str(v) for k, v in e.items()} for e in rel["exemplos"]]))
+DATAS_EXECUCAO = {}
+for empresa in EMPRESAS_EXEC:
+    for tabela, aba, layout, chaves in [
+        (BASE_TABLE, "15-02", SAIDA_15_02, ["Material"]),
+        (CUSTOS_TABLE, "06", SAIDA_06, ["Material", "ÁrAv", "Tp#aval#"]),
+    ]:
+        df_mes = spark.table(tabela).filter(FILTRO_MES & (F.col("empresa") == empresa))
+        controle = df_mes.select("file", "data_execucao").distinct().collect()
+        if len(controle) != 1:
+            raise ValueError(f"{tabela}: esperado 1 execução de {empresa} em {REFERENCE_DATE}, "
+                             f"encontrado {[x.asDict() for x in controle]}")
+        arquivo = controle[0]["file"]
+        DATAS_EXECUCAO[empresa] = controle[0]["data_execucao"]
+        df_layout = df_mes.select(*[F.col(f"`{n}`") for n, _ in layout])
+        rel = validar_paridade(df_layout, f"{PASTA_ACCESS}/{arquivo}.xlsx", aba, chaves)
+        print(("IDÊNTICO  " if rel["identico"] else "DIFERENTE ") + f"{arquivo}.xlsx")
+        print(json.dumps({k: v for k, v in rel.items() if k != "exemplos"}, ensure_ascii=False, indent=2, default=str))
+        if rel["exemplos"]:
+            display(spark.createDataFrame([{k: str(v) for k, v in e.items()} for e in rel["exemplos"]]))
 
 # COMMAND ----------
 
 # DBTITLE 1,Diagnóstico dos achados
 # Recalcula as etapas intermediárias (as tabelas _tmp do Access não são persistidas)
-entradas = carregar_entradas_raw(REFERENCE_DATE)
-resultado = executar_pipeline(entradas, DATA_EXECUCAO)
-display(spark.createDataFrame(diagnosticar_achados(entradas, resultado)))
+diagnostico = []
+for empresa in EMPRESAS_EXEC:
+    entradas = carregar_entradas_raw(REFERENCE_DATE, empresa)
+    resultado = executar_pipeline(entradas, DATAS_EXECUCAO[empresa], empresa)
+    diagnostico += diagnosticar_achados(entradas, resultado, empresa)
+display(spark.createDataFrame(diagnostico))
 
 # COMMAND ----------
 
-# DBTITLE 1,Hipótese: CAD0503 e CAD0500_SOMADO a partir de material_cadastrao
+# DBTITLE 1,Hipótese: cadastro do centro e SOMADO a partir de material_cadastrao
 # ------------------------------------------------------------------------------
 # HIPÓTESE A VALIDAR (não usada no 2.1)
 # ------------------------------------------------------------------------------
-# material_cadastrao é montada dos arquivos SAP CAD{centro}_{yyyy}.{MM}. Se
-# CAD0503 e CAD0500_SOMADO do .mdb vierem desses mesmos arquivos, o 1.1 deixa
-# de depender do Access. Compara só os conjuntos de materiais.
+# material_cadastrao é montada dos arquivos SAP CAD{centro}_{yyyy}.{MM}. Se os
+# cadastros dos .mdb vierem desses mesmos arquivos, o 1.1 deixa de depender dos
+# Access. Compara só os conjuntos de materiais.
 # ------------------------------------------------------------------------------
 
 cadastrao = spark.table("parts_hdbk_sandbox.pr_cadastrao.material_cadastrao")
 print("reference_date em material_cadastrao:",
-      [r[0] for r in cadastrao.select("reference_date").distinct().collect()])
-for nome, filtro in [("CAD0503", F.col("centro") == "0503"), ("CAD0500_SOMADO", F.col("empresa") == "0500")]:
-    a = entradas[nome].select(F.upper("material").alias("m")).distinct()
-    b = cadastrao.filter(filtro).select(F.upper("material").alias("m")).distinct()
-    print(f"{nome}: {a.count():,} materiais · só no Access: {a.subtract(b).count():,} · "
-          f"só em material_cadastrao ({filtro}): {b.subtract(a).count():,}")
+      [x[0] for x in cadastrao.select("reference_date").distinct().collect()])
+CENTRO_PRINCIPAL = {"0500": "0503", "0200": "0203"}
+for empresa in EMPRESAS_EXEC:
+    entradas = carregar_entradas_raw(REFERENCE_DATE, empresa)
+    for chave, filtro in [("cad_centro", F.col("centro") == CENTRO_PRINCIPAL[empresa]),
+                          ("cad_somado", F.col("empresa") == empresa)]:
+        a = entradas[chave].select(F.upper("material").alias("m")).distinct()
+        b = cadastrao.filter(filtro).select(F.upper("material").alias("m")).distinct()
+        print(f"{empresa} {FONTES[chave]['nome_access'][empresa]}: {a.count():,} materiais · "
+              f"só no Access: {a.subtract(b).count():,} · só em material_cadastrao ({filtro}): {b.subtract(a).count():,}")
