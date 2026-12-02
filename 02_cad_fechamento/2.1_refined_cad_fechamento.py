@@ -7,7 +7,7 @@
 # MAGIC %md
 # MAGIC # 2.1 — Cadastrão Fechamento 2W e 4W (paridade com o Access)
 # MAGIC
-# MAGIC - **Propósito:** Reproduzir as consultas `00-01` a `15-02` dos Access `Cadastrao_Fechamento_2W` (0200) e `_4W` (0500) com saída idêntica. Achados mapeados, não corrigidos (ver `README.md` do domínio).
+# MAGIC - **Propósito:** Reproduzir as consultas `00-01` a `15-02` dos Access `Cadastrao_Fechamento_2W` (0200) e `_4W` (0500). Cadeia com a regra de sufixos do Demand Planning (`regra_sufixo = negocio`) ou do Access (`access`, para paridade); demais achados mapeados, não corrigidos (ver `README.md` do domínio).
 # MAGIC - **Entrada:** `pr_cad_fechamento.raw_*` (gerados pelo 1.1)
 # MAGIC - **Saídas:** `pr_cad_fechamento.refined_cad_fechamento_base` (consulta 15-02), `pr_cad_fechamento.refined_cad_fechamento_custos_reais` (consulta 06), `_agents_databases.cad_fechamento_base` (view) e os `.xlsx` da macro (`Base Fechamento 2W|4W yyyymmdd`, `Custos Reais 2W|4W yyyymmdd`) em `_file_orchestrator/demand/02_cad_fechamento/out`
 # MAGIC - **Chave:** sem chave única (no 4W a 15-02 repete linhas, ACH-01) · grão: linha da consulta + `empresa` + `reference_date` · **Carga:** Mensal, substituição por empresa e `reference_date`
@@ -46,11 +46,15 @@ from pyspark.sql import functions as F
 # a data no nome do arquivo. Para reproduzir uma rodada do Access, use a data
 # que aparece no nome do arquivo que ele gerou. Vazio = hoje (America/Sao_Paulo).
 # Se 2W e 4W rodaram em dias diferentes no Access, execute uma empresa por vez.
+# regra_sufixo: "negocio" (padrão) aplica a regra C/G/NP do Demand Planning na
+# cadeia (igual ao 00_cadastrao/1.4); "access" reproduz os Access para a
+# validação de paridade do 99.
 # ==============================================================================
 
 dbutils.widgets.text("mes_referencia", "", "1 Mês de referência (yyyy-MM)")
 dbutils.widgets.dropdown("empresa", "ambas", ["ambas", "0200", "0500"], "2 Empresa")
 dbutils.widgets.text("data_execucao", "", "3 Data de execução = Date() do Access (yyyy-MM-dd)")
+dbutils.widgets.dropdown("regra_sufixo", "negocio", list(REGRAS_SUFIXO), "4 Regra de sufixo da cadeia")
 
 _mes = dbutils.widgets.get("mes_referencia").strip()
 if not _mes:
@@ -59,6 +63,7 @@ REFERENCE_DATE = dt.date.fromisoformat(f"{_mes}-01")
 EMPRESAS_EXEC = empresas_do_widget(dbutils.widgets.get("empresa"))
 _data = dbutils.widgets.get("data_execucao").strip()
 DATA_EXECUCAO = dt.date.fromisoformat(_data) if _data else dt.datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+REGRA_SUFIXO = dbutils.widgets.get("regra_sufixo")
 
 BASE_TABLE = f"{CATALOG}.{SCHEMA}.refined_cad_fechamento_base"
 CUSTOS_TABLE = f"{CATALOG}.{SCHEMA}.refined_cad_fechamento_custos_reais"
@@ -72,7 +77,8 @@ LOAD_ID = str(uuid.uuid4())
 CURRENT_USER = spark.sql("SELECT current_user()").first()[0]
 LOAD_TS = spark.sql("SELECT from_utc_timestamp(current_timestamp(), 'America/Sao_Paulo') AS ts").first()["ts"]
 
-print(f"reference_date: {REFERENCE_DATE} · empresas: {EMPRESAS_EXEC} · data_execucao (Date() do Access): {DATA_EXECUCAO}")
+print(f"reference_date: {REFERENCE_DATE} · empresas: {EMPRESAS_EXEC} · data_execucao (Date() do Access): {DATA_EXECUCAO} "
+      f"· regra_sufixo: {REGRA_SUFIXO}")
 
 # COMMAND ----------
 
@@ -93,6 +99,7 @@ def _com_controle(df, empresa: str, arquivo: str, aba: str):
     tecnicas = {
         "reference_date": F.lit(REFERENCE_DATE).cast("date"),
         "data_execucao": F.lit(DATA_EXECUCAO).cast("date"),
+        "regra_sufixo": F.lit(REGRA_SUFIXO),
         "_ingested_at": F.lit(LOAD_TS),
         "_ingested_by": F.lit(CURRENT_USER),
         "_load_id": F.lit(LOAD_ID),
@@ -192,7 +199,7 @@ def escrever_xlsx(linhas, colunas: list, aba: str, destino_local: str) -> int:
 for empresa in EMPRESAS_EXEC:
     regra = EMPRESAS[empresa]
     entradas = carregar_entradas_raw(REFERENCE_DATE, empresa)
-    resultado = executar_pipeline(entradas, DATA_EXECUCAO, empresa)
+    resultado = executar_pipeline(entradas, DATA_EXECUCAO, empresa, REGRA_SUFIXO)
     _gravar_snapshot(
         _com_controle(resultado["saida_15_02"], empresa, f"{regra['arquivo_base']} {DATA_EXECUCAO:%Y%m%d}", "15-02"),
         BASE_TABLE, empresa)
@@ -230,7 +237,7 @@ spark.sql(f"""
 # Comentários descrevem a regra do Access por trás de cada coluna calculada.
 # ==============================================================================
 
-METADATA_VERSION = "2"
+METADATA_VERSION = "3"
 
 COMENTARIOS_CONTROLE = {
     "file": "Nome do arquivo de exportação, igual ao gerado pela macro do Access (data = data_execucao).",
@@ -238,6 +245,7 @@ COMENTARIOS_CONTROLE = {
     "empresa": "Empresa SAP (0200 = 2W, Access Cadastrao_Fechamento_2W; 0500 = 4W, Access Cadastrao_Fechamento_4W).",
     "reference_date": "Primeiro dia do mês de fechamento.",
     "data_execucao": "Data usada no lugar do Date() do Access (ciclo de vida e nome do arquivo).",
+    "regra_sufixo": "Regra de sufixo da cadeia usada na carga: negocio (C e NP sempre unificam; G unifica exceto grupo 040 na 0200) ou access (paridade com os Access).",
     "_ingested_at": "Data e hora da carga (America/Sao_Paulo).",
     "_ingested_by": "Usuário responsável pela carga.",
     "_load_id": "Identificador único da execução (UUID).",
@@ -350,7 +358,7 @@ spark.sql(f"""
 # API (mesmo mecanismo do 01_demand/3.1).
 # ==============================================================================
 
-COLUNAS_FORA_DO_ARQUIVO = {"file", "sheet", "empresa", "reference_date", "data_execucao",
+COLUNAS_FORA_DO_ARQUIVO = {"file", "sheet", "empresa", "reference_date", "data_execucao", "regra_sufixo",
                            "_ingested_at", "_ingested_by", "_load_id"}
 cliente = WorkspaceClient()
 gerados = []

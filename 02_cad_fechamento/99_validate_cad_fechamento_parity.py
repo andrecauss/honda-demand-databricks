@@ -155,7 +155,7 @@ def diagnosticar_achados(entradas: dict, r: dict, empresa: str) -> list:
 
     Args:
         entradas: Saída de carregar_entradas_raw.
-        r: Saída de executar_pipeline.
+        r: Saída de executar_pipeline com regra_sufixo = "negocio".
         empresa: "0200" ou "0500".
 
     Returns:
@@ -233,6 +233,14 @@ def diagnosticar_achados(entradas: dict, r: dict, empresa: str) -> list:
     add("ACH-17", "itens com demanda média pela regra 24M (12M = 0 e 13–24M > 0)",
         entradas["demanda_geral"].where(f"({s12}) = 0 AND ({s24}) > 0").count())
 
+    r_access = executar_pipeline(entradas, DATAS_EXECUCAO[empresa], empresa, "access")
+    ipc = lambda res, nome: res["codigo_cabeca_tmp"].select("material", F.col("item_principal_cadeia").alias(nome))
+    mudam = ipc(r_access, "ipc_access").join(ipc(r, "ipc_negocio"), "material") \
+        .where(~F.col("ipc_access").eqNullSafe(F.col("ipc_negocio")))
+    add("ACH-23", "materiais cujo item principal muda da regra do Access para a de negócio", mudam.count())
+    add("ACH-23", "linhas da 15-02: regra do Access / regra de negócio",
+        f"{r_access['saida_15_02'].count():,} / {r['saida_15_02'].count():,}")
+
     if empresa == "0200":
         add("ACH-21", "linhas MBEW com sufixo ' G'/' C' que a 05 não retira (resolvidas pela cadeia)",
             entradas["mbew"].where("upper(right(material, 2)) IN (' G', ' C')").count())
@@ -248,7 +256,9 @@ def diagnosticar_achados(entradas: dict, r: dict, empresa: str) -> list:
 # ==============================================================================
 # Coloque em pasta_access os .xlsx gerados pelas macros para o mesmo mês, com os
 # nomes originais (Base/Custos Reais 2W|4W yyyymmdd). A data do nome deve ser
-# igual à data_execucao gravada pelo 2.1 para a empresa.
+# igual à data_execucao gravada pelo 2.1 para a empresa. A paridade exata exige
+# o 2.1 rodado com regra_sufixo = access; com negocio, as diferenças ficam nos
+# materiais com sufixo C/G/NP afetados pela regra (medidos no ACH-23 abaixo).
 # ==============================================================================
 
 DATAS_EXECUCAO = {}
@@ -258,12 +268,15 @@ for empresa in EMPRESAS_EXEC:
         (CUSTOS_TABLE, "06", SAIDA_06, ["Material", "ÁrAv", "Tp#aval#"]),
     ]:
         df_mes = spark.table(tabela).filter(FILTRO_MES & (F.col("empresa") == empresa))
-        controle = df_mes.select("file", "data_execucao").distinct().collect()
+        controle = df_mes.select("file", "data_execucao", "regra_sufixo").distinct().collect()
         if len(controle) != 1:
             raise ValueError(f"{tabela}: esperado 1 execução de {empresa} em {REFERENCE_DATE}, "
                              f"encontrado {[x.asDict() for x in controle]}")
         arquivo = controle[0]["file"]
         DATAS_EXECUCAO[empresa] = controle[0]["data_execucao"]
+        if controle[0]["regra_sufixo"] != "access":
+            print(f"Aviso {empresa}: snapshot gerado com regra_sufixo = {controle[0]['regra_sufixo']}; "
+                  "para paridade exata, rode o 2.1 com regra_sufixo = access.")
         df_layout = df_mes.select(*[F.col(f"`{n}`") for n, _ in layout])
         rel = validar_paridade(df_layout, f"{PASTA_ACCESS}/{arquivo}.xlsx", aba, chaves)
         print(("IDÊNTICO  " if rel["identico"] else "DIFERENTE ") + f"{arquivo}.xlsx")
@@ -278,7 +291,7 @@ for empresa in EMPRESAS_EXEC:
 diagnostico = []
 for empresa in EMPRESAS_EXEC:
     entradas = carregar_entradas_raw(REFERENCE_DATE, empresa)
-    resultado = executar_pipeline(entradas, DATAS_EXECUCAO[empresa], empresa)
+    resultado = executar_pipeline(entradas, DATAS_EXECUCAO[empresa], empresa, "negocio")
     diagnostico += diagnosticar_achados(entradas, resultado, empresa)
 display(spark.createDataFrame(diagnostico))
 

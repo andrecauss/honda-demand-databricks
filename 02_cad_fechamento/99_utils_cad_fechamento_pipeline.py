@@ -33,8 +33,10 @@ EMPRESAS = {
         segmento="4W",
         arquivo_base="Base Fechamento 4W",
         arquivo_custos="Custos Reais 4W",
-        # 00-03: sufixo " C"/" G" sempre aponta para o código base
-        cc_sufixo_cond="upper(right(material, 2)) IN (' C', ' G')",
+        # 00-03 (regra do Access 4W): sufixo " C"/" G" sempre aponta para o código base
+        cc_sufixo_access="upper(right(material, 2)) IN (' C', ' G')",
+        # 00-03 (regra de negócio): " C", " G" e " NP" sempre unificam
+        cc_sufixo_negocio="upper(material) RLIKE ' +(NP|C|G)$'",
         # 05: sufixos retirados da MBEW antes de cruzar com a cadeia
         mbew_sufixos=[" N", " G", " C"],
         # 11: blocos (origens, grupos de compradores) com fornecedor interno ou vazio
@@ -50,10 +52,14 @@ EMPRESAS = {
         segmento="2W",
         arquivo_base="Base Fechamento 2W",
         arquivo_custos="Custos Reais 2W",
-        # 00-03: no 2W o grupo 040 mantém o sufixo (processo especial). Grupo nulo
-        # também mantém, porque Null <> "040" não é verdadeiro (ACH-22)
-        cc_sufixo_cond=("(upper(right(material, 2)) = ' C' AND grupo_de_compradores <> '040') "
-                        "OR (upper(right(material, 2)) = ' G' AND grupo_de_compradores <> '040')"),
+        # 00-03 (regra do Access 2W): grupo 040 mantém C e G. Grupo nulo também
+        # mantém, porque Null <> "040" não é verdadeiro (ACH-22); " NP" não é tratado (ACH-23)
+        cc_sufixo_access=("(upper(right(material, 2)) = ' C' AND grupo_de_compradores <> '040') "
+                          "OR (upper(right(material, 2)) = ' G' AND grupo_de_compradores <> '040')"),
+        # 00-03 (regra de negócio): " C" e " NP" sempre unificam; " G" só se o grupo
+        # for diferente de 040 (nulo conta como diferente)
+        cc_sufixo_negocio=("upper(material) RLIKE ' +(NP|C)$' OR (upper(material) RLIKE ' +G$' "
+                           "AND coalesce(grupo_de_compradores, '') <> '040')"),
         # ⚠ ACH-21: no Access 2W os literais de G e C têm dois espaços e nunca casam com
         # Right(...,2); só " N" sai. Os sufixos G/C acabam resolvidos pela cadeia (00-03)
         mbew_sufixos=[" N", "  G", "  C"],
@@ -65,6 +71,12 @@ EMPRESAS = {
         distinct_15_02=True,
     ),
 }
+
+
+# Regra de sufixo da cadeia (00-03). "negocio" é a regra do Demand Planning para
+# demanda histórica e forecast, a mesma do 00_cadastrao/1.4; "access" reproduz os
+# Access e existe para provar a paridade do port (99_validate).
+REGRAS_SUFIXO = ("negocio", "access")
 
 
 def empresas_do_widget(valor: str) -> List[str]:
@@ -416,7 +428,8 @@ SAIDA_15_02 = (
 # COMMAND ----------
 
 # DBTITLE 1,Pipeline de paridade (00-01 a 15-02)
-def executar_pipeline(entradas: Dict[str, DataFrame], data_execucao: date, empresa: str) -> Dict[str, DataFrame]:
+def executar_pipeline(entradas: Dict[str, DataFrame], data_execucao: date, empresa: str,
+                      regra_sufixo: str = "negocio") -> Dict[str, DataFrame]:
     """
     Reproduz as consultas 00-01 a 15-02 da macro do Access da empresa.
 
@@ -431,6 +444,7 @@ def executar_pipeline(entradas: Dict[str, DataFrame], data_execucao: date, empre
         entradas: DataFrames tipados por chave de FONTES (saída de carregar_entradas_raw).
         data_execucao: Data que substitui o Date() do Access (ciclo de vida e nome do arquivo).
         empresa: "0200" (Access 2W) ou "0500" (Access 4W); define as regras em EMPRESAS.
+        regra_sufixo: "negocio" (padrão, regra do Demand Planning) ou "access" (paridade).
 
     Returns:
         Dict[str, DataFrame]: Etapas intermediárias (snake_case) e as saídas
@@ -439,6 +453,8 @@ def executar_pipeline(entradas: Dict[str, DataFrame], data_execucao: date, empre
     Side Effects:
         Cria temp views v_*_<empresa> na sessão Spark.
     """
+    if regra_sufixo not in REGRAS_SUFIXO:
+        raise ValueError(f"regra_sufixo inválida: {regra_sufixo!r} (use {REGRAS_SUFIXO})")
     spark = SparkSession.getActiveSession()
     regra = EMPRESAS[empresa]
     views = {
@@ -473,13 +489,15 @@ def executar_pipeline(entradas: Dict[str, DataFrame], data_execucao: date, empre
         FROM v_cc_00_01
     """)
 
-    # 00-03: código com sufixo " C"/" G" aponta para o código base (regra por empresa)
+    # 00-03: código com sufixo aponta para o código base (regra por empresa e modo)
     # ⚠ ACH-10: o sufixo " N" não é tratado aqui (a MBEW, na 05, trata)
+    if regra_sufixo == "access":
+        cond, base = regra["cc_sufixo_access"], "trim(left(material, length(material) - 1))"
+    else:
+        cond, base = regra["cc_sufixo_negocio"], "trim(regexp_replace(material, '(?i) +(NP|C|G)$', ''))"
     etapa("cc_00_03", f"""
         SELECT material,
-               CASE WHEN {regra['cc_sufixo_cond']}
-                    THEN trim(left(material, length(material) - 1))
-                    ELSE item_principal_cadeia END AS item_principal_cadeia
+               CASE WHEN {cond} THEN {base} ELSE item_principal_cadeia END AS item_principal_cadeia
         FROM v_cc_00_02
     """)
 

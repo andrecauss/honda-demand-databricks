@@ -9,14 +9,14 @@ três regras (seção 4), concentradas em `EMPRESAS` no `99_utils_cad_fechamento
 pipeline atende as duas empresas.
 
 Princípio: paridade antes de melhoria. Os achados da avaliação estão **mapeados e não corrigidos**
-(seção 7). Cada um está marcado no código como `⚠ ACH-xx`, e o `99_validate_cad_fechamento_parity`
+(seção 8), com uma exceção decidida pelo Demand Planning: a regra de sufixos da cadeia (seção 5). Cada um está marcado no código como `⚠ ACH-xx`, e o `99_validate_cad_fechamento_parity`
 mede o impacto deles nos dados do mês, por empresa.
 
 ## 1. Ordem de execução
 
 ```text
 1.1_ingest_raw_cad_fechamento_inputs     # mes_referencia, empresa
-2.1_refined_cad_fechamento               # mes_referencia, empresa, data_execucao (tabelas + .xlsx)
+2.1_refined_cad_fechamento               # mes_referencia, empresa, data_execucao, regra_sufixo (tabelas + .xlsx)
 99_validate_cad_fechamento_parity        # durante a migração (interativo)
 3.1_move_cad_fechamento_files_to_archive # mes_referencia, empresa, modo_execucao
 ```
@@ -25,6 +25,7 @@ mede o impacto deles nos dados do mês, por empresa.
 | --- | --- |
 | `mes_referencia` (`yyyy-MM`) | Mês do fechamento; chave dos snapshots (`reference_date`). Obrigatório. |
 | `empresa` (`ambas`, `0200`, `0500`) | Empresas processadas na execução. Cada uma substitui só o próprio snapshot. |
+| `regra_sufixo` (`negocio`, `access`) | Regra de sufixo da cadeia (seção 5). `negocio` é o padrão; `access` reproduz os Access para provar a paridade. |
 | `data_execucao` (`yyyy-MM-dd`) | Substitui o `Date()` do Access: ciclo de vida e data no nome do arquivo. Vazio = hoje. Para reproduzir uma rodada do Access, use a data do nome do arquivo gerado por ele; se 2W e 4W rodaram em dias diferentes, execute uma empresa por vez. |
 
 ## 2. Objetos
@@ -84,7 +85,25 @@ pastas ao abrir o arquivo; no Databricks esse papel é do volume e não há equi
 Iguais nos dois: `00-02`, `00-04`, `00-05`, `00-06`, `07`, `08`, `13`, `15-01`, todas as colunas
 calculadas da `15-02` e o layout das saídas `06` e `15-02`.
 
-## 5. Consultas do Access → etapas
+## 5. Regra de sufixo da cadeia (consulta 00-03)
+
+O Demand Planning definiu a regra de unificação para demanda histórica e forecast, que vale também
+para o fechamento e é a mesma do `00_cadastrao/1.4` (`material_cadeia`):
+
+| Sufixo | Grupo de compradores | 2W (0200) | 4W (0500) |
+| --- | --- | --- | --- |
+| `" C"` | — | Unificar no item sem sufixo | Unificar no item sem sufixo |
+| `" G"` | = 040 | Manter no original | Unificar no item sem sufixo |
+| `" G"` | ≠ 040 (inclui nulo) | Unificar no item sem sufixo | Unificar no item sem sufixo |
+| `" NP"` | — | Unificar no item sem sufixo | Unificar no item sem sufixo |
+
+Os Access divergem dela (ACH-22, ACH-23): o 2W mantém `" C"` com grupo 040 e sufixo com grupo nulo, e
+nenhum dos dois trata `" NP"`. O 2.1 usa a regra de negócio por padrão (`regra_sufixo = negocio`) e
+grava a regra usada na coluna `regra_sufixo`. Para provar a paridade do port, rode com `access`.
+
+O sufixo `" N"` (sem embalagem) segue tratado só na MBEW (consulta 05), como nos Access.
+
+## 6. Consultas do Access → etapas
 
 | Access | Tipo | Etapa (`executar_pipeline`) |
 | --- | --- | --- |
@@ -94,7 +113,7 @@ calculadas da `15-02` e o layout das saídas `06` e `15-02`.
 | `15-01` → `15-02` | seleção | `q_15_01` → `q_15_02` → `saida_15_02` |
 | `06` (exportada) | seleção | `saida_06` |
 
-## 6. Semântica Access → Spark
+## 7. Semântica Access → Spark
 
 | Regra | Access (Jet/ACE) | Aqui |
 | --- | --- | --- |
@@ -109,7 +128,7 @@ calculadas da `15-02` e o layout das saídas `06` e `15-02`.
 | S9 | Célula numérica em coluna de texto aparece como `12345`; texto em coluna numérica vira Null | raw em texto como o Access mostra; `try_cast` no 2.1 |
 | S10 | Ordem das linhas não garantida | export ordenado; validação ignora a ordem |
 
-## 7. Registro de achados (mapeados, não corrigidos)
+## 8. Registro de achados (mapeados, não corrigidos)
 
 Classe: **Fato** = comprovado pelo SQL · **Provável** = depende dos dados (o 99 mede) ·
 **Regra** = decisão de negócio para revisar · **Hipótese** = a confirmar.
@@ -138,20 +157,22 @@ Medições com dados reais vêm das tabelas temporárias que ficaram gravadas no
 | ACH-19 | macro | 2W, 4W | Fato | `SetWarnings` desligado: erros viram Null em silêncio |
 | ACH-20 | 15-02 `TEMP1` | 2W, 4W | Hipótese | `Valor do Estoque` do SOMADO ÷ soma de todos os tipos de estoque (escopos podem diferir) |
 | ACH-21 | 05 | 2W | Fato | Literais `"  G"`/`"  C"` com dois espaços nunca casam com `Right(…,2)`: só " N" sai da MBEW. Efeito provavelmente intencional: o sufixo é resolvido pela cadeia (00-03), respeitando o grupo 040 |
-| ACH-22 | 00-03 | 2W | Fato | Grupo de compradores nulo mantém o sufixo C/G (`Null <> "040"` não é verdadeiro). Diverge do `00_cadastrao/1.4`, que trata nulo como diferente de 040. No 2W (nov/2026): 2 materiais |
+| ACH-22 | 00-03 | 2W | Fato | Grupo de compradores nulo mantém o sufixo C/G (`Null <> "040"` não é verdadeiro). No 2W (nov/2026): 2 materiais. **Corrigido na regra de negócio** (seção 5); mantido com `regra_sufixo = access` |
+| ACH-23 | 00-03 | 2W, 4W | Fato | Regra de sufixo dos Access diverge da regra de negócio: o 2W mantém `" C"` com grupo 040 e nenhum dos dois trata `" NP"`. **Corrigido na regra de negócio** (seção 5); o 99 mede quantos materiais mudam de item principal |
 
-## 8. Validação da paridade
+## 9. Validação da paridade
 
-1. Rode a macro de cada Access e o fluxo 1.1 → 2.1 com as mesmas bases e com `data_execucao` igual à
-   data do nome do arquivo gerado pelo Access.
+1. Rode a macro de cada Access e o fluxo 1.1 → 2.1 com as mesmas bases, com `data_execucao` igual à
+   data do nome do arquivo gerado pelo Access e com `regra_sufixo = access`.
 2. Copie os `.xlsx` dos Access para `bases_fechamento/validacao_access/`.
 3. Rode o `99_validate_cad_fechamento_parity`: ele compara linha a linha (multiconjunto) e lista as
    colunas divergentes com exemplos, por empresa.
 
 Diferenças esperadas e explicadas: células `#Error` do Access (aqui vazias, ACH-09/ACH-11) e o
-resultado não determinístico do ACH-06.
+resultado não determinístico do ACH-06. Depois da validação, rode o 2.1 de novo com
+`regra_sufixo = negocio`, que é a regra de produção.
 
-## 9. Próximo passo em avaliação
+## 10. Próximo passo em avaliação
 
 Os cadastros do centro e SOMADO hoje chegam como export manual dos `CADASTRAO 2W/4W.mdb`. Se forem os
 mesmos arquivos SAP `CAD{centro}_{yyyy}.{MM}` que alimentam `pr_cadastrao.material_cadastrao`, o 1.1
