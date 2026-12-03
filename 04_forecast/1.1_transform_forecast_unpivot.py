@@ -15,6 +15,8 @@
 # MAGIC   - Remoção de linhas Enrich com `forecast_qty = 0`
 # MAGIC   - Horizonte limitado aos **primeiros 12 meses** (`lag` 0–11)
 # MAGIC - **Lookup:** `material` → `main_material` via `pr_cadastrao.material_cadeia` (chave: `segment`=`empresa`, `material`=`material` → `item_principal_cadeia`)
+# MAGIC - **Origem:** lê apenas `is_current = true` da raw (a refined não possui colunas de versionamento).
+# MAGIC - **Persistência:** upsert (MERGE) pela chave `forecast_cycle` + `department` + `forecast_type` + `segment` + `market` + `material` + `lag` — linha com a mesma chave é atualizada; nova chave é inserida.
 # MAGIC - **Auditoria:** `_ingested_at`, `_ingested_by`, `_load_type`, `_load_id`
 
 # COMMAND ----------
@@ -51,6 +53,12 @@ ID_COLUMNS = [
     "forecast_classification",
 ]
 
+# Chave da linha na refined (equivale à chave da raw: department sem prefixo, material = main_material da raw)
+REFINED_KEY_COLS = ["forecast_cycle", "department", "forecast_type", "segment", "market", "material"]
+# Chave do upsert (MERGE) na refined
+MERGE_KEY_COLS = REFINED_KEY_COLS + ["lag"]
+DEPT_PREFIX_REGEX = r"^(Domestic|Export)\s*-\s*"
+
 # ---------------------------------------------------------------------------
 # Auditoria
 # ---------------------------------------------------------------------------
@@ -62,6 +70,26 @@ print(f"Origem  : {SOURCE_TABLE}")
 print(f"Destino : {TARGET_TABLE}")
 print(f"Load ID : {LOAD_ID}")
 print(f"Usuário : {CURRENT_USER}")
+
+# COMMAND ----------
+
+# DBTITLE 1,Remover versionamento da refined (one-time)
+# ---------------------------------------------------------------------------
+# One-time: remove o versionamento (version / is_current) da refined.
+# Mantém apenas as linhas is_current = true e depois remove as colunas.
+# Protegido: só roda enquanto as colunas existirem.
+# ---------------------------------------------------------------------------
+if spark.catalog.tableExists(TARGET_TABLE):
+    _ref_cols = spark.table(TARGET_TABLE).columns
+    if "is_current" in _ref_cols:
+        display(spark.sql(f"DELETE FROM {TARGET_TABLE} WHERE is_current IS NULL OR NOT is_current"))
+
+    _drop_cols = [c for c in ("version", "is_current") if c in _ref_cols]
+    if _drop_cols:
+        spark.sql(f"ALTER TABLE {TARGET_TABLE} DROP COLUMNS ({', '.join(_drop_cols)})")
+        print(f"Colunas removidas da refined: {_drop_cols}")
+    else:
+        print("Versionamento já removido da refined — etapa ignorada.")
 
 # COMMAND ----------
 
@@ -77,10 +105,11 @@ if spark.catalog.tableExists(TARGET_TABLE):
     )
     df_raw = (
         spark.table(SOURCE_TABLE)
+        .filter(F.col("is_current"))  # SEMPRE apenas a versão atual de cada chave
         .join(processed_ids, F.col("_load_id") == F.col("_raw_load_id"), "left_anti")
     )
 else:
-    df_raw = spark.table(SOURCE_TABLE)
+    df_raw = spark.table(SOURCE_TABLE).filter(F.col("is_current"))  # SEMPRE apenas a versão atual de cada chave
 
 new_rows = df_raw.count()
 print(f"Registros novos na raw: {new_rows:,}")
@@ -179,7 +208,7 @@ df_final = (
     df_unpivot
     .withColumns({
         # Limpar prefixos "Domestic - " e "Export - " do department
-        "department": F.regexp_replace(F.col("department"), r"^(Domestic|Export)\s*-\s*", ""),
+        "department": F.regexp_replace(F.col("department"), DEPT_PREFIX_REGEX, ""),
         # Extrair tag da forecast_classification (tudo após o primeiro " - ")
         "forecast_classification_tag": F.when(
             F.col("forecast_classification").contains(" - "),
@@ -226,10 +255,30 @@ display(df_final.orderBy("forecast_cycle", "main_material", "lag").limit(10))
 
 # COMMAND ----------
 
-# DBTITLE 1,Persistência (append)
-# Persiste em modo append na tabela Delta
-df_final.write.mode("append").saveAsTable(TARGET_TABLE)
-print(f"Dados inseridos com sucesso em {TARGET_TABLE} (modo append)")
+# DBTITLE 1,Persistência (MERGE upsert)
+# ---------------------------------------------------------------------------
+# MERGE upsert pela chave da refined (MERGE_KEY_COLS):
+#   - chave já existente -> atualiza a linha
+#   - chave nova         -> insere
+# ---------------------------------------------------------------------------
+target_cols = spark.table(TARGET_TABLE).columns
+
+df_final.select(*target_cols).createOrReplaceTempView("_refined_merge_staging")
+
+on_clause   = " AND ".join(f"t.`{c}` <=> s.`{c}`" for c in MERGE_KEY_COLS)
+set_clause  = ", ".join(f"t.`{c}` = s.`{c}`" for c in target_cols if c not in MERGE_KEY_COLS)
+insert_cols = ", ".join(f"`{c}`" for c in target_cols)
+insert_vals = ", ".join(f"s.`{c}`" for c in target_cols)
+
+merge_result = spark.sql(f"""
+    MERGE INTO {TARGET_TABLE} AS t
+    USING _refined_merge_staging AS s
+    ON {on_clause}
+    WHEN MATCHED THEN UPDATE SET {set_clause}
+    WHEN NOT MATCHED THEN INSERT ({insert_cols}) VALUES ({insert_vals})
+""")
+display(merge_result)
+print(f"MERGE concluído em {TARGET_TABLE}")
 
 # COMMAND ----------
 
@@ -237,6 +286,16 @@ print(f"Dados inseridos com sucesso em {TARGET_TABLE} (modo append)")
 # Validação resumida da tabela após inserção
 df_check = spark.table(TARGET_TABLE)
 print(f"Total de linhas na tabela: {df_check.count():,}")
+
+# Integridade do upsert: no máximo 1 linha por chave da refined
+n_dup_keys = (
+    df_check.groupBy(*MERGE_KEY_COLS)
+    .count()
+    .filter(F.col("count") > 1)
+    .count()
+)
+print(f"Chaves duplicadas: {n_dup_keys:,}")
+assert n_dup_keys == 0, "Falha de integridade: chaves duplicadas na refined"
 
 print(f"\nDistribuição por horizonte (amostra):")
 display(
@@ -347,8 +406,8 @@ REFINED_TABLE = TARGET_TABLE
 REFINED_COMMENT = """
 Forecast enriched dinamizado (unpivot) com horizonte limitado a 12 meses e lookup de cadeia de materiais.
 
-Modelo: Append incremental por _load_id
-Chave: forecast_cycle + segment + material + lag
+Modelo: Upsert (MERGE) por chave, a partir das linhas is_current = true da raw
+Chave: forecast_cycle + department + forecast_type + segment + market + material + lag
 Fonte: raw_forecast_enriched (transformado)
 Lookup: pr_cadastrao.material_cadeia (material → main_material via item_principal_cadeia)
 """
@@ -373,7 +432,7 @@ REFINED_COLUMN_COMMENTS = {
     "_load_id": "Identificador único da execução da carga (UUID).",
 }
 
-REFINED_METADATA_VERSION = "1"
+REFINED_METADATA_VERSION = "2"
 
 refined_props = (
     spark.sql(f"DESCRIBE DETAIL {REFINED_TABLE}")
@@ -392,7 +451,7 @@ if refined_props.get("forecast_refined_metadata_version") != REFINED_METADATA_VE
     spark.sql(f"""
         ALTER TABLE {REFINED_TABLE} SET TAGS (
             'domain' = 'forecast', 'layer' = 'refined',
-            'source' = 'sap', 'history_model' = 'append_incremental',
+            'source' = 'sap', 'history_model' = 'upsert',
             'data_classification' = 'internal'
         )
     """)
@@ -402,8 +461,8 @@ if refined_props.get("forecast_refined_metadata_version") != REFINED_METADATA_VE
             'technical_owner' = 'Andre Causs',
             'data_domain' = 'Forecast',
             'source_system' = 'SAP',
-            'refresh_frequency' = 'incremental_append',
-            'natural_key' = 'forecast_cycle, segment, material, lag',
+            'refresh_frequency' = 'incremental_upsert',
+            'natural_key' = 'forecast_cycle, department, forecast_type, segment, market, material, lag',
             'forecast_refined_metadata_version' = '{REFINED_METADATA_VERSION}'
         )
     """)
@@ -453,7 +512,7 @@ result = move_volume_files(
 # Controle de execução
 # ---------------------------------------------------------------------------
 FORCE_RECREATE_VIEW  = False          # ← True para forçar recriação manual
-VIEW_METADATA_VERSION = "1"           # ← Incremente ao alterar DDL/comentários/tags
+VIEW_METADATA_VERSION = "3"           # ← Incremente ao alterar DDL/comentários/tags
 
 AGENT_SCHEMA = "parts_hdbk_sandbox._agents_databases"
 VIEW_NAME    = f"{AGENT_SCHEMA}.forecast_enriched"
