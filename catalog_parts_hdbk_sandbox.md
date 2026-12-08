@@ -8,7 +8,7 @@ Estrutura do catálogo Unity Catalog `parts_hdbk_sandbox`: schemas, tabelas, vie
 
 ```
 parts_hdbk_sandbox
-├── _agents_databases        (5 views)
+├── _public_databases        (5 views)
 ├── _file_orchestrator       (1 volume)
 ├── _utils                   (1 tabela)
 ├── dm_customers             (2 tabelas, 2 volumes)
@@ -20,7 +20,7 @@ parts_hdbk_sandbox
 ├── dt_sales_orders          (1 tabela, 1 volume)
 ├── dt_stock_position        (vazio)
 ├── pr_cadastrao             (5 tabelas, 2 volumes)
-├── pr_demand                (21 tabelas, 1 view, 1 volume)
+├── pr_demand                (21 tabelas, 1 volume)
 ├── pr_deployment            (vazio)
 ├── pr_forecast              (2 tabelas, 1 volume)
 ├── pr_purchase_orders_mgmt  (vazio)
@@ -36,17 +36,17 @@ Convenção de prefixos:
 
 ---
 
-## `_agents_databases`
+## `_public_databases`
 
 Views de consumo para agentes de IA (excluem colunas de auditoria).
 
 | Objeto | Tipo | Colunas | Fonte / Descrição |
 | --- | --- | --- | --- |
-| `demand_analytical_base` | VIEW | 18 | Ordens de venda enriquecidas com cadeia de materiais e dados de cliente. Janela de 60 meses. |
-| `forecast_enriched` | VIEW | 12 | Forecast dinamizado (unpivot), horizonte de 12 meses, com lookup de cadeia. Fonte: `pr_forecast.refined_forecast_enriched` |
-| `material_cadastrao` | VIEW | 139 | Cadastro de materiais SAP. Fonte: `pr_cadastrao.material_cadastrao` |
-| `material_inventory_history` | VIEW | 16 | Snapshot mensal de estoques e preços. Fonte: `pr_cadastrao.material_inventory_history` |
-| `material_spec_changes` | VIEW | 15 | Histórico SCD2 do cadastro mestre. Fonte: `pr_cadastrao.material_spec_changes` |
+| `vw_demand_analytical_base` | VIEW | 18 | Ordens de venda enriquecidas com cadeia de materiais e dados de cliente. Janela de 60 meses. |
+| `vw_forecast_enriched` | VIEW | 12 | Forecast dinamizado (unpivot), horizonte de 12 meses, com lookup de cadeia. Fonte: `pr_forecast.refined_forecast_enriched` |
+| `vw_material_cadastrao` | VIEW | 139 | Cadastro de materiais SAP. Fonte: `pr_cadastrao.raw_material_cadastrao` |
+| `vw_material_inventory_history` | VIEW | 16 | Snapshot mensal de estoques e preços. Fonte: `pr_cadastrao.trusted_material_inventory_history` |
+| `vw_material_spec_changes` | VIEW | 15 | Histórico SCD2 do cadastro mestre. Fonte: `pr_cadastrao.trusted_material_spec_changes` |
 
 ## `_file_orchestrator`
 
@@ -64,8 +64,8 @@ Views de consumo para agentes de IA (excluem colunas de auditoria).
 
 | Objeto | Tipo | Colunas | Descrição |
 | --- | --- | --- | --- |
-| `kna1_sap` | TABLE (Delta) | 5 | Dados gerais do cliente (KNA1 SAP): país, cidade, estado, razão social. PK: `cliente`. Carga manual via volume |
-| `knvv_sap` | TABLE (Delta) | 5 | Área de vendas do cliente (KNVV SAP) com o centro que atende o cliente. PK: `Cliente + OrgV + CDst + SA` |
+| `trusted_kna1_sap` | TABLE (Delta) | 5 | Dados gerais do cliente (KNA1 SAP): país, cidade, estado, razão social. PK: `cliente`. Carga manual via volume |
+| `trusted_knvv_sap` | TABLE (Delta) | 5 | Área de vendas do cliente (KNVV SAP) com o centro que atende o cliente. PK: `Cliente + OrgV + CDst + SA` |
 | `kna1_sap` | VOLUME (MANAGED) | — | Arquivos XLSX de origem da `kna1_sap` |
 | `knvv_sap` | VOLUME (MANAGED) | — | Arquivos XLS de origem da `knvv_sap` |
 
@@ -106,11 +106,11 @@ Sem objetos.
 
 | Objeto | Tipo | Colunas | Descrição |
 | --- | --- | --- | --- |
-| `material_cadastrao` | TABLE (Delta) | 145 | Cadastro de materiais SAP (raw, colunas STRING). PK: `empresa + material`. Full overwrite |
-| `material_cadeia` | TABLE (Delta) | 3 | Cadeia de substituição de materiais (refined). PK: `empresa + material`. Remove sufixos ' C', ' NP' e ' G' do `item_principal_cadeia` (' G' na 0200: exceto grupo de compradores 040) |
-| `material_de_para` | TABLE (Delta) | 10 | DE-PARA material original → item principal de cadeia acabado (BOM 1:1, sufixos C, G, N, NP). Chave: `empresa + material` |
-| `material_inventory_history` | TABLE (Delta) | 20 | Snapshot mensal de estoques e preços. Chave: `empresa + material + centro + reference_date` |
-| `material_spec_changes` | TABLE (Delta) | 21 | SCD2 do cadastro mestre (hash comparison). Chave de negócio: `empresa + material` |
+| `raw_material_cadastrao` | TABLE (Delta) | 145 | Cadastro de materiais SAP (raw, colunas STRING). PK: `empresa + material`. Full overwrite |
+| `trusted_material_cadeia` | TABLE (Delta) | 3 | Cadeia de substituição de materiais (refined). PK: `empresa + material`. Remove sufixos ' C', ' NP' e ' G' do `item_principal_cadeia` (' G' na 0200: exceto grupo de compradores 040) |
+| `trusted_material_de_para` | TABLE (Delta) | 10 | DE-PARA material original → item principal de cadeia acabado (BOM 1:1, sufixos C, G, N, NP). Chave: `empresa + material` |
+| `trusted_material_inventory_history` | TABLE (Delta) | 20 | Snapshot mensal de estoques e preços. Chave: `empresa + material + centro + reference_date` |
+| `trusted_material_spec_changes` | TABLE (Delta) | 21 | SCD2 do cadastro mestre (hash comparison). Chave de negócio: `empresa + material` |
 | `sap_cadastraorefinado` | VOLUME (MANAGED) | — | Arquivos do cadastrão refinado SAP (`current/`) |
 | `out_material_de_para` | VOLUME (MANAGED) | — | Saída/exportação do DE-PARA de materiais |
 
@@ -132,7 +132,6 @@ Tabelas refined de demanda, separadas por empresa (sufixos `_hda` e `_hab`). As 
 | `refined_demand_zpug_cliente_hab` / `_hda` | TABLE (Delta) | 16 | Demanda ZPUG por cliente |
 | `refined_demand_distribuicao_hab` | TABLE (Delta) | 11 | Distribuição da demanda HAB |
 | `refined_demand_distribuicao_hda` | TABLE (Delta) | 13 | Distribuição da demanda HDA |
-| `demand_analytical_base` | VIEW | 18 | Espelho de `_agents_databases.demand_analytical_base` |
 | `demand_refined_exportfiles` | VOLUME (MANAGED) | — | Arquivos exportados de demanda (CSV/XLSX/ZIP) |
 
 ## `pr_deployment`
@@ -144,7 +143,7 @@ Sem objetos.
 | Objeto | Tipo | Colunas | Descrição |
 | --- | --- | --- | --- |
 | `raw_forecast_enriched` | TABLE (Delta) | 49 | Forecast enriched bruto dos Excel SAP. Append por `_load_id`. Chave: `forecast_cycle + segment + main_material` (horizontes n+0..n+35) |
-| `refined_forecast_enriched` | TABLE (Delta) | 17 | Forecast dinamizado (unpivot), horizonte de 12 meses, lookup em `pr_cadastrao.material_cadeia`. Chave: `forecast_cycle + segment + material + lag` |
+| `refined_forecast_enriched` | TABLE (Delta) | 17 | Forecast dinamizado (unpivot), horizonte de 12 meses, lookup em `pr_cadastrao.trusted_material_cadeia`. Chave: `forecast_cycle + segment + material + lag` |
 | `forecast_enriched` | VOLUME (MANAGED) | — | Arquivos Excel de forecast enriched (`current/`) |
 
 ## `pr_purchase_orders_mgmt`
@@ -164,19 +163,19 @@ Fluxo indicado pelos comentários das tabelas e pelos notebooks do repositório 
 ```
 Volumes (arquivos SAP)
   ├── dt_sales_orders/sap_sales_order        → dt_sales_orders.raw_sales_order ─┐
-  ├── dm_customers/kna1_sap, knvv_sap        → dm_customers.kna1_sap, knvv_sap ─┤
-  ├── pr_cadastrao/sap_cadastraorefinado     → pr_cadastrao.material_cadastrao  │
-  │                                              ├── material_cadeia ───────────┤
-  │                                              ├── material_de_para → volume out_material_de_para
-  │                                              ├── material_inventory_history
-  │                                              └── material_spec_changes      │
+  ├── dm_customers/kna1_sap, knvv_sap        → dm_customers.trusted_kna1_sap, trusted_knvv_sap ─┤
+  ├── pr_cadastrao/sap_cadastraorefinado     → pr_cadastrao.raw_material_cadastrao  │
+  │                                              ├── trusted_material_cadeia ───────────┤
+  │                                              ├── trusted_material_de_para → volume out_material_de_para
+  │                                              ├── trusted_material_inventory_history
+  │                                              └── trusted_material_spec_changes │
   └── pr_forecast/forecast_enriched          → pr_forecast.raw_forecast_enriched
-                                                 └── refined_forecast_enriched (lookup material_cadeia)
+                                                 └── refined_forecast_enriched (lookup trusted_material_cadeia)
                                                                                 │
                          pr_demand.refined_demand_* ◄───────────────────────────┘
                                 └── volume demand_refined_exportfiles
 
-_agents_databases.* → views de consumo sobre pr_cadastrao, pr_demand e pr_forecast
+_public_databases.vw_* → views de consumo sobre pr_cadastrao, pr_demand e pr_forecast
 ```
 
 ---
@@ -213,7 +212,7 @@ Colunas extraídas de `information_schema.columns` em 2026-11-04. Tabelas com o 
 
 ### `dm_customers`
 
-#### `kna1_sap`
+#### `trusted_kna1_sap`
 
 | # | Coluna | Tipo | Comentário |
 | --- | --- | --- | --- |
@@ -223,7 +222,7 @@ Colunas extraídas de `information_schema.columns` em 2026-11-04. Tabelas com o 
 | 4 | `estado` | string | Regiao/estado do cliente (ex: SP, RJ, CE). Campo original SAP: RG. |
 | 5 | `razao_social` | string | Nome ou razao social do cliente. Campo original SAP: NOME_3. |
 
-#### `knvv_sap`
+#### `trusted_knvv_sap`
 
 | # | Coluna | Tipo | Comentário |
 | --- | --- | --- | --- |
@@ -269,7 +268,7 @@ Colunas extraídas de `information_schema.columns` em 2026-11-04. Tabelas com o 
 
 ### `pr_cadastrao`
 
-#### `material_cadastrao`
+#### `raw_material_cadastrao`
 
 | # | Coluna | Tipo | Comentário |
 | --- | --- | --- | --- |
@@ -419,7 +418,7 @@ Colunas extraídas de `information_schema.columns` em 2026-11-04. Tabelas com o 
 | 144 | `_load_id` | string | Identificador único da execução de carga (UUID) |
 | 145 | `_source_file_path` | string | Caminho do diretório fonte dos arquivos ingeridos |
 
-#### `material_cadeia`
+#### `trusted_material_cadeia`
 
 | # | Coluna | Tipo | Comentário |
 | --- | --- | --- | --- |
@@ -427,7 +426,7 @@ Colunas extraídas de `information_schema.columns` em 2026-11-04. Tabelas com o 
 | 2 | `material` | string | Código único do material/peça (partnumber SAP). Parte da chave primária. |
 | 3 | `item_principal_cadeia` | string | Material principal na cadeia de substituição. Quando NULL/vazio/sim na origem, assume o próprio material. Sufixos ' C'/' G' removidos conforme regra por empresa. |
 
-#### `material_de_para`
+#### `trusted_material_de_para`
 
 | # | Coluna | Tipo | Comentário |
 | --- | --- | --- | --- |
@@ -442,7 +441,7 @@ Colunas extraídas de `information_schema.columns` em 2026-11-04. Tabelas com o 
 | 9 | `_load_id` | string | Identificador unico da execucao de carga |
 | 10 | `_source_file_path` | string | Caminho do volume fonte |
 
-#### `material_inventory_history`
+#### `trusted_material_inventory_history`
 
 | # | Coluna | Tipo | Comentário |
 | --- | --- | --- | --- |
@@ -467,7 +466,7 @@ Colunas extraídas de `information_schema.columns` em 2026-11-04. Tabelas com o 
 | 19 | `_load_id` | string | Identificador único da execução da carga (UUID). |
 | 20 | `_source_file_path` | string | Caminho do diretório fonte dos arquivos ingeridos. |
 
-#### `material_spec_changes`
+#### `trusted_material_spec_changes`
 
 | # | Coluna | Tipo | Comentário |
 | --- | --- | --- | --- |
@@ -490,14 +489,10 @@ Colunas extraídas de `information_schema.columns` em 2026-11-04. Tabelas com o 
 | 17 | `_ingested_by` | string | Usuário responsável pela execução da carga. |
 | 18 | `_load_type` | string | Tipo de carga executada (ex: scd2_hash). |
 | 19 | `_load_id` | string | Identificador único da execução da carga (UUID). |
-| 20 | `_source_file_path` | string | Diretório dos arquivos SAP que definem a data de referência da carga (dados lidos de pr_cadastrao.material_cadastrao). |
+| 20 | `_source_file_path` | string | Diretório dos arquivos SAP que definem a data de referência da carga (dados lidos de pr_cadastrao.raw_material_cadastrao). |
 | 21 | `lead_time` | string | Prazo de entrega prevista (lead time firme) do material no snapshot SAP. |
 
 ### `pr_demand`
-
-#### `demand_analytical_base`
-
-Mesmas colunas de `_agents_databases.demand_analytical_base`.
 
 #### `refined_demand_aberta_hab`, `refined_demand_aberta_hda`
 
@@ -606,7 +601,7 @@ Mesmas colunas de `_agents_databases.demand_analytical_base`.
 | 4 | `segment` | string | Código da empresa SAP (ex: 0200=2W, 0500=4W). |
 | 5 | `market` | string | Mercado de destino (ex: Domestic, Export). |
 | 6 | `material` | string | Código do material/peça original (partnumber SAP). |
-| 7 | `main_material` | string | Material principal na cadeia de substituição (item_principal_cadeia via pr_cadastrao.material_cadeia). |
+| 7 | `main_material` | string | Material principal na cadeia de substituição (item_principal_cadeia via pr_cadastrao.trusted_material_cadeia). |
 | 8 | `forecast_classification` | string | Classificação do forecast (ex: Forecastable/Non-Forecastable). |
 | 9 | `forecast_classification_tag` | string | Tag extraída da classificação (tudo após o primeiro ' - '). |
 | 10 | `lag` | int | Offset em meses do horizonte (0 = mês corrente, até 11). |
@@ -618,9 +613,9 @@ Mesmas colunas de `_agents_databases.demand_analytical_base`.
 | 16 | `_load_type` | string | Tipo de carga (incremental). |
 | 17 | `_load_id` | string | Identificador único da execução da carga (UUID). |
 
-### `_agents_databases`
+### `_public_databases`
 
-#### `demand_analytical_base`
+#### `vw_demand_analytical_base`
 
 | # | Coluna | Tipo | Comentário |
 | --- | --- | --- | --- |
@@ -643,18 +638,18 @@ Mesmas colunas de `_agents_databases.demand_analytical_base`.
 | 17 | `mercado` | string | Mercado de destino (Doméstico / Exportação). |
 | 18 | `centro_nome` | string | Nome descritivo do centro de distribuição. |
 
-#### `forecast_enriched`
+#### `vw_forecast_enriched`
 
 Mesmas colunas de `pr_forecast.refined_forecast_enriched` (12 colunas), exceto as de auditoria: `_ingested_at`, `_ingested_by`, `_load_id`, `_load_type`, `_raw_load_id`.
 
-#### `material_cadastrao`
+#### `vw_material_cadastrao`
 
-Mesmas colunas de `pr_cadastrao.material_cadastrao` (139 colunas), exceto as de auditoria: `_ingested_at`, `_ingested_by`, `_last_updated_at`, `_load_id`, `_load_type`, `_source_file_path`.
+Mesmas colunas de `pr_cadastrao.raw_material_cadastrao` (139 colunas), exceto as de auditoria: `_ingested_at`, `_ingested_by`, `_last_updated_at`, `_load_id`, `_load_type`, `_source_file_path`.
 
-#### `material_inventory_history`
+#### `vw_material_inventory_history`
 
-Mesmas colunas de `pr_cadastrao.material_inventory_history` (16 colunas), exceto as de auditoria: `_ingested_at`, `_ingested_by`, `_load_id`, `_source_file_path`.
+Mesmas colunas de `pr_cadastrao.trusted_material_inventory_history` (16 colunas), exceto as de auditoria: `_ingested_at`, `_ingested_by`, `_load_id`, `_source_file_path`.
 
-#### `material_spec_changes`
+#### `vw_material_spec_changes`
 
-Mesmas colunas de `pr_cadastrao.material_spec_changes` (15 colunas), exceto as de auditoria: `_ingested_at`, `_ingested_by`, `_last_updated_at`, `_load_id`, `_load_type`, `_source_file_path`.
+Mesmas colunas de `pr_cadastrao.trusted_material_spec_changes` (15 colunas), exceto as de auditoria: `_ingested_at`, `_ingested_by`, `_last_updated_at`, `_load_id`, `_load_type`, `_source_file_path`.

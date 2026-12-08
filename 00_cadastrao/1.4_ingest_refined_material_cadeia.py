@@ -7,8 +7,8 @@
 # MAGIC # 1.4 — Cadeia de materiais
 # MAGIC
 # MAGIC - **Propósito:** Definir o item principal da cadeia de substituição de cada material.
-# MAGIC - **Entrada:** `pr_cadastrao.material_cadastrao`
-# MAGIC - **Saída:** `pr_cadastrao.material_cadeia`
+# MAGIC - **Entrada:** `pr_cadastrao.raw_material_cadastrao`
+# MAGIC - **Saída:** `pr_cadastrao.trusted_material_cadeia`
 # MAGIC - **Chave:** Empresa + Material · **Carga:** Completa
 
 # COMMAND ----------
@@ -55,7 +55,7 @@ def clean_material_suffix(col, empresa_col, grupo_compradores_col):
 # Selecionar colunas da tabela fonte e tratar item_principal_cadeia
 # Regra: se NULL, vazio ou "sim", assume o próprio material
 df_cadeia = (
-    spark.table("parts_hdbk_sandbox.pr_cadastrao.material_cadastrao")
+    spark.table("parts_hdbk_sandbox.pr_cadastrao.raw_material_cadastrao")
     .select("empresa", "material", "item_principal_cadeia", "grupo_de_compradores")
     .withColumn(
         "item_principal_cadeia",
@@ -93,10 +93,10 @@ df_cadeia = (
 
 # DBTITLE 1,Persistência na Tabela Delta
 # Dropar tabela antiga se existir
-spark.sql("DROP TABLE IF EXISTS parts_hdbk_sandbox.pr_cadastrao.material_cadeia")
+spark.sql("DROP TABLE IF EXISTS parts_hdbk_sandbox.pr_cadastrao.trusted_material_cadeia")
 
 # Criar tabela Delta
-df_cadeia.write.saveAsTable("parts_hdbk_sandbox.pr_cadastrao.material_cadeia")
+df_cadeia.write.saveAsTable("parts_hdbk_sandbox.pr_cadastrao.trusted_material_cadeia")
 
 # Tabela criada com sucesso
 
@@ -105,21 +105,21 @@ df_cadeia.write.saveAsTable("parts_hdbk_sandbox.pr_cadastrao.material_cadeia")
 # DBTITLE 1,Definir Chave Primária
 # MAGIC %sql
 # MAGIC -- Definir colunas NOT NULL (requisito para PK)
-# MAGIC ALTER TABLE parts_hdbk_sandbox.pr_cadastrao.material_cadeia
+# MAGIC ALTER TABLE parts_hdbk_sandbox.pr_cadastrao.trusted_material_cadeia
 # MAGIC ALTER COLUMN empresa SET NOT NULL;
 # MAGIC
-# MAGIC ALTER TABLE parts_hdbk_sandbox.pr_cadastrao.material_cadeia
+# MAGIC ALTER TABLE parts_hdbk_sandbox.pr_cadastrao.trusted_material_cadeia
 # MAGIC ALTER COLUMN material SET NOT NULL;
 # MAGIC
 # MAGIC -- Adicionar constraint de chave primária composta
-# MAGIC ALTER TABLE parts_hdbk_sandbox.pr_cadastrao.material_cadeia
+# MAGIC ALTER TABLE parts_hdbk_sandbox.pr_cadastrao.trusted_material_cadeia
 # MAGIC ADD CONSTRAINT pk_material_cadeia PRIMARY KEY (empresa, material);
 
 # COMMAND ----------
 
 # DBTITLE 1,Comentários e Metadados
 # Aplicar comentários e tags do Unity Catalog na tabela e colunas
-REFINED_TABLE = "parts_hdbk_sandbox.pr_cadastrao.material_cadeia"
+REFINED_TABLE = "parts_hdbk_sandbox.pr_cadastrao.trusted_material_cadeia"
 
 # Comentário da tabela
 TABLE_COMMENT = """
@@ -135,7 +135,7 @@ Regras de negocio aplicadas:
   - Sufixo ' G': removido na 0500; na 0200 só se o grupo de compradores for diferente de 040
 
 Relacionamentos:
-  - material -> parts_hdbk_sandbox.pr_cadastrao.material_cadastrao (FK)
+  - material -> parts_hdbk_sandbox.pr_cadastrao.raw_material_cadastrao (FK)
   - item_principal_cadeia -> material principal na cadeia de substituicao
 """
 
@@ -165,7 +165,7 @@ spark.sql(f"""
 """)
 
 spark.sql(f"ALTER TABLE {REFINED_TABLE} ALTER COLUMN empresa SET TAGS ('business_key' = 'true')")
-spark.sql(f"ALTER TABLE {REFINED_TABLE} ALTER COLUMN material SET TAGS ('business_key' = 'true', 'joins_to' = 'material_cadastrao')")
+spark.sql(f"ALTER TABLE {REFINED_TABLE} ALTER COLUMN material SET TAGS ('business_key' = 'true', 'joins_to' = 'raw_material_cadastrao')")
 spark.sql(f"ALTER TABLE {REFINED_TABLE} ALTER COLUMN item_principal_cadeia SET TAGS ('business_key' = 'true')")
 
 # Propriedades customizadas
@@ -175,7 +175,7 @@ spark.sql(f"""
         'technical_owner' = 'Andre Causs',
         'data_domain' = 'Material',
         'source_system' = 'SAP',
-        'source_table' = 'parts_hdbk_sandbox.pr_cadastrao.material_cadastrao',
+        'source_table' = 'parts_hdbk_sandbox.pr_cadastrao.raw_material_cadastrao',
         'refresh_frequency' = 'derived_from_refined',
         'primary_key' = 'empresa, material'
     )

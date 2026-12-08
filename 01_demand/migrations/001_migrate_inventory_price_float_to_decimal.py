@@ -7,7 +7,7 @@
 # MAGIC # Migração 001 — Preço de estoque para DECIMAL(18,2)
 # MAGIC
 # MAGIC - **Propósito:** Converter o preço histórico de `FLOAT` para `DECIMAL(18,2)` com validação, staging por `SHALLOW CLONE` e restauração automática.
-# MAGIC - **Entrada/Saída:** `pr_cadastrao.material_inventory_history`
+# MAGIC - **Entrada/Saída:** `pr_cadastrao.trusted_material_inventory_history`
 # MAGIC - **Impacto:** Reescrita única da tabela Delta · **Execução:** Uma vez, antes da nova versão do notebook 2.2
 
 # COMMAND ----------
@@ -17,7 +17,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import DecimalType, DoubleType, FloatType
 import uuid
 
-TABLE_NAME = "parts_hdbk_sandbox.pr_cadastrao.material_inventory_history"
+TABLE_NAME = "parts_hdbk_sandbox.pr_cadastrao.trusted_material_inventory_history"
 PRICE_COLUMN = "preco_de_rede_price_de_venda_liquida"
 TARGET_TYPE = DecimalType(18, 2)
 ROUNDING_TOLERANCE = 0.0001

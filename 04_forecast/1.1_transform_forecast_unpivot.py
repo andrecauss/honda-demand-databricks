@@ -14,7 +14,7 @@
 # MAGIC - **Filtros:**
 # MAGIC   - Remoção de linhas Enrich com `forecast_qty = 0`
 # MAGIC   - Horizonte limitado aos **primeiros 12 meses** (`lag` 0–11)
-# MAGIC - **Lookup:** `material` → `main_material` via `pr_cadastrao.material_cadeia` (chave: `segment`=`empresa`, `material`=`material` → `item_principal_cadeia`)
+# MAGIC - **Lookup:** `material` → `main_material` via `pr_cadastrao.trusted_material_cadeia` (chave: `segment`=`empresa`, `material`=`material` → `item_principal_cadeia`)
 # MAGIC - **Origem:** lê apenas `is_current = true` da raw (a refined não possui colunas de versionamento).
 # MAGIC - **Persistência:** upsert (MERGE) pela chave `forecast_cycle` + `department` + `forecast_type` + `segment` + `market` + `material` + `lag` — linha com a mesma chave é atualizada; nova chave é inserida.
 # MAGIC - **Auditoria:** `_ingested_at`, `_ingested_by`, `_load_type`, `_load_id`
@@ -35,7 +35,7 @@ CATALOG     = "parts_hdbk_sandbox"
 SCHEMA      = "pr_forecast"
 SOURCE_TABLE = f"{CATALOG}.{SCHEMA}.raw_forecast_enriched"
 TARGET_TABLE = f"{CATALOG}.{SCHEMA}.refined_forecast_enriched"
-LOOKUP_TABLE = "parts_hdbk_sandbox.pr_cadastrao.material_cadeia"
+LOOKUP_TABLE = "parts_hdbk_sandbox.pr_cadastrao.trusted_material_cadeia"
 
 # ---------------------------------------------------------------------------
 # Colunas
@@ -409,7 +409,7 @@ Forecast enriched dinamizado (unpivot) com horizonte limitado a 12 meses e looku
 Modelo: Upsert (MERGE) por chave, a partir das linhas is_current = true da raw
 Chave: forecast_cycle + department + forecast_type + segment + market + material + lag
 Fonte: raw_forecast_enriched (transformado)
-Lookup: pr_cadastrao.material_cadeia (material → main_material via item_principal_cadeia)
+Lookup: pr_cadastrao.trusted_material_cadeia (material → main_material via item_principal_cadeia)
 """
 
 REFINED_COLUMN_COMMENTS = {
@@ -419,7 +419,7 @@ REFINED_COLUMN_COMMENTS = {
     "segment": "Código da empresa SAP (ex: 0200=2W, 0500=4W).",
     "market": "Mercado de destino (ex: Domestic, Export).",
     "material": "Código do material/peça original (partnumber SAP).",
-    "main_material": "Material principal na cadeia de substituição (item_principal_cadeia via pr_cadastrao.material_cadeia).",
+    "main_material": "Material principal na cadeia de substituição (item_principal_cadeia via pr_cadastrao.trusted_material_cadeia).",
     "forecast_classification": "Classificação do forecast (ex: Forecastable/Non-Forecastable).",
     "forecast_classification_tag": "Tag extraída da classificação (tudo após o primeiro ' - ').",
     "lag": "Offset em meses do horizonte (0 = mês corrente, até 11).",
@@ -498,7 +498,7 @@ result = move_volume_files(
 # ==============================================================================
 # VIEW PARA GENIE — DEMAND AI AGENT
 # ==============================================================================
-# Cria (ou substitui) uma view no schema _agents_databases, otimizada
+# Cria (ou substitui) uma view no schema _public_databases, otimizada
 # para leitura por agentes de IA (Genie).  Exclui colunas de auditoria
 # e adiciona comentários descritivos em cada coluna.
 #
@@ -514,8 +514,8 @@ result = move_volume_files(
 FORCE_RECREATE_VIEW  = False          # ← True para forçar recriação manual
 VIEW_METADATA_VERSION = "3"           # ← Incremente ao alterar DDL/comentários/tags
 
-AGENT_SCHEMA = "parts_hdbk_sandbox._agents_databases"
-VIEW_NAME    = f"{AGENT_SCHEMA}.forecast_enriched"
+AGENT_SCHEMA = "parts_hdbk_sandbox._public_databases"
+VIEW_NAME    = f"{AGENT_SCHEMA}.vw_forecast_enriched"
 
 # ---------------------------------------------------------------------------
 # Verificar se a view já existe com a versão atual de metadados
@@ -586,7 +586,7 @@ else:
         "segment":                       "Código da empresa SAP. 0200 = 2W (motos), 0500 = 4W (automóveis).",
         "market":                        "Mercado de destino: Domestic (mercado interno) ou Export (exportação).",
         "material":                      "Código do material/peça original (partnumber SAP).",
-        "main_material":                 "Material principal na cadeia de substituição (item_principal_cadeia via pr_cadastrao.material_cadeia). Quando não há cadeia, mantém o material original.",
+        "main_material":                 "Material principal na cadeia de substituição (item_principal_cadeia via pr_cadastrao.trusted_material_cadeia). Quando não há cadeia, mantém o material original.",
         "forecast_classification":       "Classificação completa do forecast (ex: Supply - Parts, Supply - Forecastable).",
         "forecast_classification_tag":   "Tag extraída da classificação — texto após o primeiro ' - ' (ex: Parts, Forecastable). Nulo quando não há separador.",
         "lag":                           "Offset em meses do horizonte de forecast. 0 = mês corrente do ciclo, 1 = próximo mês, até 11.",

@@ -5,11 +5,11 @@
 # ///
 # DBTITLE 1,Célula 1
 # MAGIC %md
-# MAGIC # 2.2 — Snapshot de estoque de materiais
+# MAGIC # 1.2 — Snapshot de estoque de materiais
 # MAGIC
 # MAGIC - **Propósito:** Registrar mensalmente estoques, quantidades e preços dos materiais.
-# MAGIC - **Entrada:** `pr_cadastrao.material_cadastrao` (gerada pelo 1.1), incluindo a data de referência (`reference_date`)
-# MAGIC - **Saídas:** `pr_cadastrao.material_inventory_history` (tabela) e `_agents_databases.material_inventory_history` (view, sem colunas de auditoria)
+# MAGIC - **Entrada:** `pr_cadastrao.raw_material_cadastrao` (gerada pelo 1.1), incluindo a data de referência (`reference_date`)
+# MAGIC - **Saídas:** `pr_cadastrao.trusted_material_inventory_history` (tabela) e `_public_databases.vw_material_inventory_history` (view, sem colunas de auditoria)
 # MAGIC - **Chave:** Empresa + Material + Centro + Data de referência · **Carga:** Mensal, substituição atômica por centro
 
 # COMMAND ----------
@@ -28,7 +28,7 @@ from datetime import datetime
 
 from pyspark.sql import functions as F
 
-CADASTRAO_TABLE = "parts_hdbk_sandbox.pr_cadastrao.material_cadastrao"
+CADASTRAO_TABLE = "parts_hdbk_sandbox.pr_cadastrao.raw_material_cadastrao"
 
 df = spark.table(CADASTRAO_TABLE)
 
@@ -71,13 +71,13 @@ print(f"Data de referência: {REFERENCE_DATE.strftime('%Y-%m-%d')}")
 # Agregação: empresa + material + centro (duplicatas idênticas são consolidadas)
 # Operação: conversão de tipos, cálculo de estoque_total e substituição atômica dos centros processados
 # Proteções: chaves obrigatórias, conflito por chave e validação numérica
-# Saída: parts_hdbk_sandbox.pr_cadastrao.material_inventory_history
+# Saída: parts_hdbk_sandbox.pr_cadastrao.trusted_material_inventory_history
 # Nota: REFERENCE_DATE e SOURCE_PATH vêm de material_cadastrao (célula anterior)
 # ==============================================================================
 
 import uuid
 
-INVENTORY_TABLE = "parts_hdbk_sandbox.pr_cadastrao.material_inventory_history"
+INVENTORY_TABLE = "parts_hdbk_sandbox.pr_cadastrao.trusted_material_inventory_history"
 
 CURRENT_USER = spark.sql("SELECT current_user()").first()[0]
 LOAD_ID = str(uuid.uuid4())
@@ -385,11 +385,11 @@ print(f"Registros gravados nos escopos processados: {written_count}")
 # Comentários de coluna são herdados automaticamente da tabela base.
 # ------------------------------------------------------------------------------
 
-AGENTS_TABLE = "parts_hdbk_sandbox._agents_databases.material_inventory_history"
+AGENTS_TABLE = "parts_hdbk_sandbox._public_databases.vw_material_inventory_history"
 
 # Criar schema se não existir
 spark.sql("""
-    CREATE SCHEMA IF NOT EXISTS parts_hdbk_sandbox._agents_databases
+    CREATE SCHEMA IF NOT EXISTS parts_hdbk_sandbox._public_databases
     COMMENT 'Schema para views acessadas por agentes de IA'
 """)
 
@@ -434,7 +434,7 @@ Snapshot mensal de estoques e preços de materiais SAP.
 
 Modelo: Snapshot mensal substituível por data de referência, empresa e centro
 Chave: empresa + material + centro + reference_date
-Fonte: parts_hdbk_sandbox.pr_cadastrao.material_cadastrao (data de referência: coluna reference_date)
+Fonte: parts_hdbk_sandbox.pr_cadastrao.raw_material_cadastrao (data de referência: coluna reference_date)
 """
 
 INVENTORY_COLUMN_COMMENTS = {

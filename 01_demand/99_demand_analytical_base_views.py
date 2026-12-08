@@ -3,15 +3,13 @@
 # [tool.databricks.environment]
 # environment_version = "6"
 # ///
-# DBTITLE 1,5.2 — Base analítica de demanda
+# DBTITLE 1,99 — Base analítica de demanda
 # MAGIC %md
-# MAGIC # 5.2 — Base analítica de demanda
+# MAGIC # 99 — Base analítica de demanda
 # MAGIC
 # MAGIC - **Propósito:** Disponibilizar ordens de venda enriquecidas em uma base analítica unificada.
-# MAGIC - **Entradas:** `raw_sales_order`, `material_cadeia`, `knvv_sap` e `kna1_sap`
-# MAGIC - **Saídas:**
-# MAGIC   - `_agents_databases.demand_analytical_base` (view principal)
-# MAGIC   - `pr_demand.demand_analytical_base` (view espelho)
+# MAGIC - **Entradas:** `raw_sales_order`, `trusted_material_cadeia`, `trusted_knvv_sap` e `trusted_kna1_sap`
+# MAGIC - **Saída:** `_public_databases.vw_demand_analytical_base` (view)
 # MAGIC - **Granularidade:** Item da ordem de venda · **Carga:** Completa
 
 # COMMAND ----------
@@ -127,15 +125,15 @@ SELECT
     WHEN '0232' THEN 'Manaus 2W'
   END AS centro_nome
 FROM parts_hdbk_sandbox.dt_sales_orders.raw_sales_order rso
-LEFT JOIN parts_hdbk_sandbox.pr_cadastrao.material_cadeia mc
+LEFT JOIN parts_hdbk_sandbox.pr_cadastrao.trusted_material_cadeia mc
   ON rso.material = mc.material
   AND rso.org_vendas = mc.empresa
-LEFT JOIN parts_hdbk_sandbox.dm_customers.knvv_sap k
+LEFT JOIN parts_hdbk_sandbox.dm_customers.trusted_knvv_sap k
   ON rso.emissor_da_ordem = k.cliente
   AND rso.org_vendas = k.orgv
   AND rso.canal_dist = k.cdst
   AND rso.setor_ativ = k.sa
-LEFT JOIN parts_hdbk_sandbox.dm_customers.kna1_sap kna
+LEFT JOIN parts_hdbk_sandbox.dm_customers.trusted_kna1_sap kna
   ON rso.emissor_da_ordem = kna.cliente
 WHERE rso.data >= '{data_minima}'
 """)
@@ -188,7 +186,7 @@ MAPEAMENTO_CAMPOS = {
 # subquery sobre a data mais recente de raw_sales_order.
 # ==============================================================================
 
-TABELA_DESTINO = "parts_hdbk_sandbox._agents_databases.demand_analytical_base"
+TABELA_DESTINO = "parts_hdbk_sandbox._public_databases.vw_demand_analytical_base"
 
 VIEW_COMMENT = (
     "Base analítica de demanda para agentes de IA. "
@@ -231,14 +229,14 @@ spark.sql(f"""
         WHEN '0232' THEN 'Manaus 2W'
       END                                        AS centro_nome
     FROM parts_hdbk_sandbox.dt_sales_orders.raw_sales_order rso
-    LEFT JOIN parts_hdbk_sandbox.pr_cadastrao.material_cadeia mc
+    LEFT JOIN parts_hdbk_sandbox.pr_cadastrao.trusted_material_cadeia mc
       ON rso.material = mc.material AND rso.org_vendas = mc.empresa
-    LEFT JOIN parts_hdbk_sandbox.dm_customers.knvv_sap k
+    LEFT JOIN parts_hdbk_sandbox.dm_customers.trusted_knvv_sap k
       ON rso.emissor_da_ordem = k.cliente
       AND rso.org_vendas = k.orgv
       AND rso.canal_dist = k.cdst
       AND rso.setor_ativ = k.sa
-    LEFT JOIN parts_hdbk_sandbox.dm_customers.kna1_sap kna
+    LEFT JOIN parts_hdbk_sandbox.dm_customers.trusted_kna1_sap kna
       ON rso.emissor_da_ordem = kna.cliente
     WHERE rso.data >= date_trunc('month', add_months(
         (SELECT max(data) FROM parts_hdbk_sandbox.dt_sales_orders.raw_sales_order),
@@ -299,43 +297,3 @@ spark.sql(f"""
 """)
 
 print(f"Metadados aplicados à view {TABELA_DESTINO}")
-
-# COMMAND ----------
-
-# DBTITLE 1,View espelho em pr_demand
-# ==============================================================================
-# VIEW ESPELHO: pr_demand.demand_analytical_base
-# ==============================================================================
-# Cria view no schema pr_demand referenciando a view principal em _agents_databases.
-# Qualquer alteração na view principal é refletida automaticamente aqui.
-# ==============================================================================
-
-TABELA_ESPELHO = "parts_hdbk_sandbox.pr_demand.demand_analytical_base"
-
-# Remove a tabela física existente para permitir criação da view
-spark.sql(f"DROP TABLE IF EXISTS {TABELA_ESPELHO}")
-
-spark.sql(f"""
-    CREATE OR REPLACE VIEW {TABELA_ESPELHO}
-    COMMENT 'Espelho de _agents_databases.demand_analytical_base. {VIEW_COMMENT}'
-    AS SELECT * FROM {TABELA_DESTINO}
-""")
-
-# Aplica os mesmos comentários de coluna
-for col_name, comment in DAB_COLUMN_COMMENTS.items():
-    escaped = comment.replace("'", "''")
-    spark.sql(f"COMMENT ON COLUMN {TABELA_ESPELHO}.`{col_name}` IS '{escaped}'")
-
-spark.sql(f"""
-    ALTER VIEW {TABELA_ESPELHO} SET TBLPROPERTIES (
-        'business_owner' = 'Demand Planning',
-        'technical_owner' = 'Andre Causs',
-        'data_domain' = 'Demand Analytics',
-        'source_system' = 'SAP',
-        'natural_key' = 'numero_ordem_venda, item_ordem_venda',
-        'mirrors' = '{TABELA_DESTINO}'
-    )
-""")
-
-print(f"✓ View espelho {TABELA_ESPELHO} criada/atualizada.")
-print(f"  Referencia: {TABELA_DESTINO}")

@@ -33,7 +33,7 @@ Exemplo:
 
 - **Propósito:** Manter o histórico das alterações do cadastro de materiais.
 - **Entrada:** `pr_cadastrao/sap_cadastraorefinado/current`
-- **Saída:** `pr_cadastrao.material_spec_changes`
+- **Saída:** `pr_cadastrao.trusted_material_spec_changes`
 - **Chave:** Empresa + Material · **Carga:** Mensal, SCD Type 2
 ```
 
@@ -46,7 +46,7 @@ No formato Databricks Source `.py`, usar:
 # MAGIC
 # MAGIC - **Propósito:** Manter o histórico das alterações do cadastro de materiais.
 # MAGIC - **Entrada:** `pr_cadastrao/sap_cadastraorefinado/current`
-# MAGIC - **Saída:** `pr_cadastrao.material_spec_changes`
+# MAGIC - **Saída:** `pr_cadastrao.trusted_material_spec_changes`
 # MAGIC - **Chave:** Empresa + Material · **Carga:** Mensal, SCD Type 2
 
 # COMMAND ----------
@@ -186,9 +186,9 @@ if props.get("my_metadata_version") != METADATA_VERSION:
 | `data_classification` | internal |
 | `status` | legacy (apenas para tabelas descontinuadas) |
 
-### 8.4 Cópia para `_agents_databases`
+### 8.4 Cópia para `_public_databases`
 
-Quando uma tabela é replicada no schema `_agents_databases` (para consumo por
+Quando uma tabela é replicada no schema `_public_databases` (para consumo por
 agentes AI), a célula de metadados deve aplicar comentários e tags também na
 cópia, dentro de um `try/except` para não interromper o pipeline caso a cópia
 não exista.
@@ -215,4 +215,4 @@ Antes de publicar um notebook, verificar:
 - [ ] logs não provocam ações Spark desnecessárias;
 - [ ] outputs de execução não foram versionados;
 - [ ] célula de metadados presente (comments, tags, properties, versão);
-- [ ] tabelas em `_agents_databases` também possuem metadados.
+- [ ] tabelas em `_public_databases` também possuem metadados.
