@@ -8,8 +8,8 @@
 # MAGIC # 1.3 — Histórico de materiais (SCD2)
 # MAGIC
 # MAGIC - **Propósito:** Manter o histórico das alterações do cadastro mestre de materiais.
-# MAGIC - **Entrada:** `pr_cadastrao.material_cadastrao` (gerada pelo 1.1, com `item_principal_cadeia` original do SAP e a data de referência em `reference_date`)
-# MAGIC - **Saídas:** `pr_cadastrao.material_spec_changes` (tabela) e `_agents_databases.material_spec_changes` (view, sem colunas de auditoria)
+# MAGIC - **Entrada:** `pr_cadastrao.raw_material_cadastrao` (gerada pelo 1.1, com `item_principal_cadeia` original do SAP e a data de referência em `reference_date`)
+# MAGIC - **Saídas:** `pr_cadastrao.trusted_material_spec_changes` (tabela) e `_public_databases.vw_material_spec_changes` (view, sem colunas de auditoria)
 # MAGIC - **Chave:** Empresa + Material · **Carga:** Mensal, SCD Type 2
 # MAGIC - **Campos rastreados:** intercambiabilidade, item_principal_cadeia, data_cadeia, cut_in_material, cut_off_material, cadeia, modelo_comercial_principal, status_compra e `lead_time` (origem: `prazo_entrega_prevista_lead_time_firme`)
 
@@ -32,7 +32,7 @@ from datetime import datetime
 
 from pyspark.sql import functions as F
 
-CADASTRAO_TABLE = "parts_hdbk_sandbox.pr_cadastrao.material_cadastrao"
+CADASTRAO_TABLE = "parts_hdbk_sandbox.pr_cadastrao.raw_material_cadastrao"
 
 df = spark.table(CADASTRAO_TABLE)
 
@@ -122,8 +122,8 @@ print("✓ Escopo de campos SCD2 documentado.")
 
 # REFERENCE_DATE, SOURCE_PATH e imports (F, uuid, datetime) vêm da célula
 # "Leitura da tabela material_cadastrao".
-MAIN_TABLE = "parts_hdbk_sandbox.pr_cadastrao.material_spec_changes"
-AGENTS_TABLE = "parts_hdbk_sandbox._agents_databases.material_spec_changes"
+MAIN_TABLE = "parts_hdbk_sandbox.pr_cadastrao.trusted_material_spec_changes"
+AGENTS_TABLE = "parts_hdbk_sandbox._public_databases.vw_material_spec_changes"
 
 BUSINESS_KEY_COLUMNS = ["empresa", "material"]
 SOURCE_CONTEXT_COLUMNS = ["centro"]
@@ -334,7 +334,7 @@ display(stage_df.orderBy(*BUSINESS_KEY_COLUMNS).limit(5))
 #   2. MERGE: encerra registros com hash alterado (end_date + is_current=false)
 #   3. UPDATE: encerra registros ausentes no novo snapshot (exclusão lógica)
 #   4. INSERT: insere registros novos ou com hash diferente
-# Saída: parts_hdbk_sandbox.pr_cadastrao.material_spec_changes
+# Saída: parts_hdbk_sandbox.pr_cadastrao.trusted_material_spec_changes
 # ==============================================================================
 
 
@@ -653,7 +653,7 @@ if lead_time_added:
 
 # Criar schema se não existir
 spark.sql("""
-    CREATE SCHEMA IF NOT EXISTS parts_hdbk_sandbox._agents_databases
+    CREATE SCHEMA IF NOT EXISTS parts_hdbk_sandbox._public_databases
     COMMENT 'Schema para views acessadas por agentes de IA'
 """)
 
@@ -698,7 +698,7 @@ Chave de negócio: empresa + material
 Campos rastreados: intercambiabilidade, item_principal_cadeia, data_cadeia,
     cut_in_material, cut_off_material, cadeia, modelo_comercial_principal,
     status_compra, lead_time
-Fonte: parts_hdbk_sandbox.pr_cadastrao.material_cadastrao (data de referência: coluna reference_date)
+Fonte: parts_hdbk_sandbox.pr_cadastrao.raw_material_cadastrao (data de referência: coluna reference_date)
 """
 
 SCD2_COLUMN_COMMENTS = {
@@ -722,7 +722,7 @@ SCD2_COLUMN_COMMENTS = {
     "_ingested_by": "Usuário responsável pela execução da carga.",
     "_load_type": "Tipo de carga executada (ex: scd2_hash).",
     "_load_id": "Identificador único da execução da carga (UUID).",
-    "_source_file_path": "Diretório dos arquivos SAP que definem a data de referência da carga (dados lidos de pr_cadastrao.material_cadastrao).",
+    "_source_file_path": "Diretório dos arquivos SAP que definem a data de referência da carga (dados lidos de pr_cadastrao.raw_material_cadastrao).",
 }
 
 METADATA_VERSION = "4"
@@ -813,7 +813,7 @@ print(f"Propriedades aplicadas à view {AGENTS_TABLE}")
 # MAGIC     SUM(CASE WHEN is_current THEN 1 ELSE 0 END) AS current_versions,
 # MAGIC     MIN(start_date) AS first_start_date,
 # MAGIC     MAX(COALESCE(end_date, start_date)) AS last_change_date
-# MAGIC   FROM parts_hdbk_sandbox.pr_cadastrao.material_spec_changes
+# MAGIC   FROM parts_hdbk_sandbox.pr_cadastrao.trusted_material_spec_changes
 # MAGIC   GROUP BY empresa, material
 # MAGIC )
 # MAGIC SELECT
@@ -841,7 +841,7 @@ print(f"Propriedades aplicadas à view {AGENTS_TABLE}")
 # Verifica se os metadados já foram aplicados (presença de tags na tabela)
 _metadata_already_applied = False
 try:
-    _tags = spark.sql(f"SELECT tag_name FROM system.information_schema.table_tags WHERE catalog_name = 'parts_hdbk_sandbox' AND schema_name = 'pr_cadastrao' AND table_name = 'material_spec_changes' AND tag_name = 'domain'").count()
+    _tags = spark.sql(f"SELECT tag_name FROM system.information_schema.table_tags WHERE catalog_name = 'parts_hdbk_sandbox' AND schema_name = 'pr_cadastrao' AND table_name = 'trusted_material_spec_changes' AND tag_name = 'domain'").count()
     _metadata_already_applied = _tags > 0
 except Exception:
     _metadata_already_applied = False
@@ -884,7 +884,7 @@ COLUMN_COMMENTS = {
     "_ingested_by": "Usuário responsável pela execução da carga.",
     "_load_type": "Tipo de carga executada para a tabela histórica.",
     "_load_id": "Identificador único da execução da carga (UUID).",
-    "_source_file_path": "Diretório dos arquivos SAP que definem a data de referência da carga (dados lidos de pr_cadastrao.material_cadastrao).",
+    "_source_file_path": "Diretório dos arquivos SAP que definem a data de referência da carga (dados lidos de pr_cadastrao.raw_material_cadastrao).",
 }
 
 # =============================================================================
@@ -898,7 +898,7 @@ Chave de negócio: empresa + material
 Detecção de mudança: Hash Comparison (SHA-256)
 Campos rastreados: intercambiabilidade, item_principal_cadeia, data_cadeia, cut_in_material, cut_off_material, cadeia, modelo_comercial_principal, status_compra, lead_time
 Atualização: append histórico quando houver mudança nos campos rastreados ou quando a chave aparecer pela primeira vez; encerramento lógico do registro vigente quando a chave deixar de aparecer no novo snapshot
-Fonte: parts_hdbk_sandbox.pr_cadastrao.material_cadastrao (data de referência: coluna reference_date)
+Fonte: parts_hdbk_sandbox.pr_cadastrao.raw_material_cadastrao (data de referência: coluna reference_date)
 """
 
 if not _metadata_already_applied:

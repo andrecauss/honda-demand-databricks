@@ -7,7 +7,7 @@
 # MAGIC # 3.1 — Apuração da demanda
 # MAGIC
 # MAGIC - **Propósito:** Consolidar a demanda histórica em visões para planejamento e exportação.
-# MAGIC - **Entradas:** `dt_sales_orders.raw_sales_order`, `material_cadeia`, `knvv_sap` e `kna1_sap`
+# MAGIC - **Entradas:** `dt_sales_orders.raw_sales_order`, `trusted_material_cadeia`, `trusted_knvv_sap` e `trusted_kna1_sap`
 # MAGIC - **Saídas:** Tabelas `pr_demand.refined_demand_*`
 # MAGIC - **Granularidade:** Varia por visão · **Carga:** Completa, mensal
 
@@ -133,15 +133,15 @@ SELECT
   kna.estado,
   kna.pais
 FROM parts_hdbk_sandbox.dt_sales_orders.raw_sales_order rso
-LEFT JOIN parts_hdbk_sandbox.pr_cadastrao.material_cadeia mc
+LEFT JOIN parts_hdbk_sandbox.pr_cadastrao.trusted_material_cadeia mc
   ON rso.material = mc.material
   AND rso.org_vendas = mc.empresa
-LEFT JOIN parts_hdbk_sandbox.dm_customers.knvv_sap k
+LEFT JOIN parts_hdbk_sandbox.dm_customers.trusted_knvv_sap k
   ON rso.emissor_da_ordem = k.cliente
   AND rso.org_vendas = k.orgv
   AND rso.canal_dist = k.cdst
   AND rso.setor_ativ = k.sa
-LEFT JOIN parts_hdbk_sandbox.dm_customers.kna1_sap kna
+LEFT JOIN parts_hdbk_sandbox.dm_customers.trusted_kna1_sap kna
   ON rso.emissor_da_ordem = kna.cliente
 WHERE rso.data >= '{data_minima}'
 """)

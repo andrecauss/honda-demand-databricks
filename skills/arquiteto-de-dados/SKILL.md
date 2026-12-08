@@ -31,7 +31,7 @@ carga. Não usar imports, impressão ou código executável apenas para document
 # 2.3 — Histórico de materiais (SCD2)
 
 - **Propósito:** Manter o histórico das alterações do cadastro de materiais.
-- **Entrada:** `pr_cadastrao.material_cadastrao`
+- **Entrada:** `pr_cadastrao.raw_material_cadastrao`
 - **Saída:** `pr_cadastrao.material_historical`
 - **Chave:** Empresa + Material + Centro · **Carga:** Mensal, SCD Type 2
 ```
