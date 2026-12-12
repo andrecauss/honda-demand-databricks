@@ -1,0 +1,86 @@
+# Catálogo de processos do File Orchestrator
+#
+# Cada processo aponta para uma pasta de ENTRADA (upload) e/ou de SAÍDA (download).
+# O usuário nunca digita caminho: escolhe o processo e o app usa o destino daqui.
+#
+# Campos:
+#   id                 identificador estável (a-z, 0-9, _). Vai para o tracking: não renomeie.
+#   name / area        exibidos no seletor de processos
+#   description        o que o processo faz e o que o usuário deve enviar/baixar
+#   owner              responsável (opcional)
+#   active             false esconde o processo sem apagar a configuração
+#   upload.path        pasta de entrada no Unity Catalog Volume
+#   upload.extensions  formatos aceitos (vazio = qualquer)
+#   upload.filename_prefixes  prefixos obrigatórios no nome (vazio = qualquer)
+#   download.path      pasta de saída listada na aba Download
+#   download.extensions filtra o que aparece na lista (vazio = tudo)
+#
+# ATENÇÃO: os caminhos abaixo foram inferidos dos notebooks do repositório.
+# Valide cada um com o dono do processo antes de liberar o app.
+
+processes:
+  - id: apuracao_demanda
+    name: Apuração de demanda
+    area: Demand Planning
+    description: >
+      Arquivos SAP de entrada da apuração mensal de demanda. Os arquivos
+      gerados pela apuração (Excel, CSV e ZIP) ficam disponíveis para download.
+    upload:
+      path: /Volumes/parts_hdbk_sandbox/_file_orchestrator/demand/01_apuracao_demanda/in
+      extensions: [.xlsx, .xls, .csv, .txt]
+    download:
+      path: /Volumes/parts_hdbk_sandbox/_file_orchestrator/demand/01_apuracao_demanda/out
+      extensions: [.xlsx, .csv, .zip]
+
+  - id: ordens_venda_sap
+    name: Ordens de venda SAP
+    area: Demand Planning
+    description: >
+      Extração incremental de ordens de venda do SAP. Carregada pelo Auto Loader
+      na tabela raw_sales_order.
+    upload:
+      path: /Volumes/parts_hdbk_sandbox/dt_sales_orders/sap_sales_order/incremental
+      extensions: [.xls, .xlsx]
+
+  - id: cadastrao_materiais
+    name: Cadastrão de materiais
+    area: Master Data
+    description: >
+      Cadastro refinado de materiais do SAP. Todos os arquivos da carga devem
+      ser do mesmo mês de referência.
+    upload:
+      path: /Volumes/parts_hdbk_sandbox/pr_cadastrao/sap_cadastraorefinado/current
+      extensions: [.xls, .xlsx]
+
+  - id: clientes_kna1
+    name: Clientes · dados gerais (KNA1)
+    area: Master Data
+    description: Dados gerais de clientes do SAP (país, cidade, estado, razão social).
+    upload:
+      path: /Volumes/parts_hdbk_sandbox/dm_customers/kna1_sap
+      extensions: [.xlsx]
+
+  - id: clientes_knvv
+    name: Clientes · área de vendas (KNVV)
+    area: Master Data
+    description: Área de vendas do cliente com o centro de distribuição que o atende.
+    upload:
+      path: /Volumes/parts_hdbk_sandbox/dm_customers/knvv_sap
+      extensions: [.xls, .xlsx]
+
+  - id: forecast_enriquecido
+    name: Forecast enriquecido
+    area: Demand Planning
+    description: >
+      Planilhas de forecast enriquecido do ciclo. Cada carga é versionada (SCD2)
+      na raw_forecast_enriched.
+    upload:
+      path: /Volumes/parts_hdbk_sandbox/pr_forecast/forecast_enriched/current
+      extensions: [.xlsx]
+
+  - id: de_para_supersessao
+    name: DE-PARA de supersessão
+    area: Master Data
+    description: Arquivos de validação do DE-PARA material original → item principal de cadeia.
+    download:
+      path: /Volumes/parts_hdbk_sandbox/pr_cadastrao/out_material_de_para
