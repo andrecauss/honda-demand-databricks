@@ -1,0 +1,15 @@
+# Databricks App: File Orchestrator
+command: ["python", "main.py"]
+
+env:
+  - name: FO_MODE
+    value: "databricks"
+  - name: FO_TRACKING_TABLE
+    value: "parts_hdbk_sandbox._file_orchestrator.file_events"
+  - name: FO_ENV_LABEL
+    value: "sandbox"
+  - name: FO_MAX_UPLOAD_MB
+    value: "200"
+  # Recurso "sql-warehouse" adicionado ao app (Compute > Apps > Edit > Resources)
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: "sql-warehouse"

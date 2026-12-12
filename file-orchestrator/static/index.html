@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>File Orchestrator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23234bb8'/%3E%3Cpath d='M16 7 7 11.5l9 4.5 9-4.5L16 7zM7 16l9 4.5 9-4.5M7 20.5l9 4.5 9-4.5' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <!-- Ícones (traço único 1.75, desenhados para o app) -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v3.5a1 1 0 0 0 1 1H14"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 12.5h7M8.5 16h7M12 12.5V19"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4.5V11h-6.5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M15 6H5.5A1.5 1.5 0 0 0 4 7.5v9A1.5 1.5 0 0 0 5.5 18H9"/><path d="m13 11 7 2.6-3 1.4-1.4 3z"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"><svg class="icon"><use href="#i-layers"/></svg></span>
+      <span class="brand-name">File Orchestrator</span>
+      <span class="brand-sub">Parts Division · Planejamento</span>
+    </div>
+    <div class="session">
+      <span class="env-badge" id="env-badge" hidden></span>
+      <span class="user" id="user" hidden><span class="avatar" id="avatar"></span><span class="user-email" id="user-email"></span></span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Seções">
+    <button class="tab" role="tab" id="tab-upload" data-tab="upload" aria-controls="view-upload">
+      <svg class="icon"><use href="#i-upload"/></svg>Upload
+    </button>
+    <button class="tab" role="tab" id="tab-processing" data-tab="processing" aria-controls="view-processing">
+      <svg class="icon"><use href="#i-flow"/></svg>Processamento<span class="soon">Em breve</span>
+    </button>
+    <button class="tab" role="tab" id="tab-download" data-tab="download" aria-controls="view-download">
+      <svg class="icon"><use href="#i-download"/></svg>Download
+    </button>
+  </nav>
+
+  <main class="layout" id="layout">
+    <aside class="rail" id="rail" aria-label="Processos">
+      <div class="rail-head">
+        <h2>Processos</h2>
+        <span class="rail-count" id="rail-count"></span>
+      </div>
+      <label class="search">
+        <svg class="icon"><use href="#i-search"/></svg>
+        <input type="search" id="proc-search" placeholder="Buscar processo" autocomplete="off" aria-label="Buscar processo">
+      </label>
+      <div class="proc-list" id="proc-list"></div>
+    </aside>
+
+    <!-- UPLOAD -->
+    <section class="workspace" id="view-upload" role="tabpanel" aria-labelledby="tab-upload" hidden>
+      <div class="empty-pick" id="up-empty">
+        <span class="empty-icon"><svg class="icon"><use href="#i-pointer"/></svg></span>
+        <h1>Escolha o processo do arquivo</h1>
+        <p>Cada processo já sabe para qual pasta o arquivo vai. Selecione na lista ao lado e depois arraste os arquivos.</p>
+      </div>
+
+      <div id="up-content" hidden>
+        <header class="proc-header">
+          <h1 id="up-name"></h1>
+          <p class="proc-desc" id="up-desc"></p>
+          <dl class="facts">
+            <div class="fact"><dt>Área</dt><dd id="up-area"></dd></div>
+            <div class="fact fact-path">
+              <dt>Pasta de entrada</dt>
+              <dd><code id="up-path"></code><button class="icon-btn" data-copy="up-path" title="Copiar caminho" aria-label="Copiar caminho"><svg class="icon"><use href="#i-copy"/></svg></button></dd>
+            </div>
+            <div class="fact"><dt>Formatos aceitos</dt><dd id="up-exts"></dd></div>
+            <div class="fact"><dt>Tamanho máximo</dt><dd id="up-limit"></dd></div>
+          </dl>
+        </header>
+
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-describedby="drop-hint">
+          <input type="file" id="file-input" multiple hidden>
+          <span class="drop-icon"><svg class="icon"><use href="#i-upload"/></svg></span>
+          <p class="drop-title">Arraste os arquivos para cá</p>
+          <p class="drop-hint" id="drop-hint">ou <span class="link">selecione no computador</span></p>
+        </div>
+
+        <section class="panel" id="queue-panel" hidden aria-labelledby="queue-title">
+          <header class="panel-head">
+            <h2 id="queue-title">Arquivos para enviar</h2>
+            <div class="panel-actions">
+              <button class="btn btn-ghost" id="queue-clear">Limpar lista</button>
+              <button class="btn btn-secondary" id="queue-replace-all" hidden></button>
+              <button class="btn btn-primary" id="queue-send"><svg class="icon"><use href="#i-upload"/></svg><span id="queue-send-label">Enviar</span></button>
+            </div>
+          </header>
+          <ul class="queue" id="queue"></ul>
+        </section>
+
+        <section class="panel" aria-labelledby="hist-title">
+          <header class="panel-head">
+            <h2 id="hist-title">Histórico de envios</h2>
+            <button class="btn btn-ghost" id="hist-refresh"><svg class="icon"><use href="#i-refresh"/></svg>Atualizar</button>
+          </header>
+          <div id="history"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- PROCESSAMENTO -->
+    <section class="workspace workspace-full" id="view-processing" role="tabpanel" aria-labelledby="tab-processing" hidden>
+      <div class="empty-pick">
+        <span class="empty-icon"><svg class="icon"><use href="#i-flow"/></svg></span>
+        <h1>Processamento chega na próxima versão</h1>
+        <p>Aqui você vai disparar o job de cada processo depois do upload e acompanhar a execução, com o mesmo histórico por usuário.</p>
+      </div>
+    </section>
+
+    <!-- DOWNLOAD -->
+    <section class="workspace" id="view-download" role="tabpanel" aria-labelledby="tab-download" hidden>
+      <div class="empty-pick" id="down-empty">
+        <span class="empty-icon"><svg class="icon"><use href="#i-pointer"/></svg></span>
+        <h1>Escolha o processo para ver os arquivos</h1>
+        <p>A lista mostra os arquivos gerados na pasta de saída de cada processo, do mais recente para o mais antigo.</p>
+      </div>
+
+      <div id="down-content" hidden>
+        <header class="proc-header">
+          <h1 id="down-name"></h1>
+          <p class="proc-desc" id="down-desc"></p>
+          <dl class="facts">
+            <div class="fact"><dt>Área</dt><dd id="down-area"></dd></div>
+            <div class="fact fact-path">
+              <dt>Pasta de saída</dt>
+              <dd><code id="down-path"></code><button class="icon-btn" data-copy="down-path" title="Copiar caminho" aria-label="Copiar caminho"><svg class="icon"><use href="#i-copy"/></svg></button></dd>
+            </div>
+          </dl>
+        </header>
+
+        <section class="panel" aria-labelledby="files-title">
+          <header class="panel-head">
+            <h2 id="files-title">Arquivos disponíveis <span class="count" id="files-count"></span></h2>
+            <div class="panel-actions">
+              <label class="search search-inline">
+                <svg class="icon"><use href="#i-search"/></svg>
+                <input type="search" id="files-search" placeholder="Filtrar por nome" autocomplete="off" aria-label="Filtrar arquivos por nome">
+              </label>
+              <button class="btn btn-ghost" id="files-refresh"><svg class="icon"><use href="#i-refresh"/></svg>Atualizar</button>
+            </div>
+          </header>
+          <div id="files"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
